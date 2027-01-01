@@ -1,0 +1,38 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: risk-core
+  main:
+    banner-mode: off
+
+risk:
+  jwt:
+    # HS256 签名密钥，至少 32 字节；生产环境通过环境变量 JWT_SECRET 注入
+    secret: ${JWT_SECRET:risk-mvp-local-jwt-secret-key-change-me-2026}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
+  datasource:
+    mysql:
+      jdbc-url: ${MYSQL_URL:jdbc:mysql://127.0.0.1:3307/risk_mvp?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+      username: ${MYSQL_USERNAME:root}
+      password: ${MYSQL_PASSWORD:risk_mvp_root}
+      driver-class-name: com.mysql.cj.jdbc.Driver
+      pool-name: mysql-pool
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 3000
+    clickhouse:
+      # 严禁在此硬编码真实 CK 地址/凭据，统一通过环境变量或 application-local.yml 注入
+      jdbc-url: ${CK_URL:jdbc:ch://127.0.0.1:8123/default}
+      username: ${CK_USERNAME:default}
+      password: ${CK_PASSWORD:}
+      driver-class-name: com.clickhouse.jdbc.ClickHouseDriver
+      pool-name: ck-pool
+      maximum-pool-size: 5
+      minimum-idle: 0
+      connection-timeout: 3000
+      readonly: 1
+      max-execution-time: 15
+      max-result-rows: 50000
+      socket-timeout: 20000

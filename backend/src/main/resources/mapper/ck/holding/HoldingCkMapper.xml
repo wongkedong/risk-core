@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.analytics.holding.mapper.ck.HoldingCkMapper">
+
+    <resultMap id="holdingItemResultMap" type="com.risk.analytics.holding.dto.HoldingItemDto">
+        <result property="portId" column="PORT_ID"/>
+        <result property="validDate" column="VALID_DATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
+        <result property="secId" column="SEC_ID"/>
+        <result property="secName" column="SEC_NAME"/>
+        <result property="penetrateType" column="PENETRATE_TYPE"/>
+        <result property="accountClassType" column="ACCOUNT_CLASS_TYPE"/>
+        <result property="holdingAmount" column="HOLDING_AMOUNT"/>
+        <result property="fullPrice" column="FULL_PRICE"/>
+        <result property="fullMv" column="FULL_MV"/>
+        <result property="netCost" column="NET_COST"/>
+        <result property="totalGl" column="TOTAL_GL"/>
+        <result property="urGl" column="UR_GL"/>
+        <result property="rGl" column="R_GL"/>
+        <result property="ccy" column="CCY"/>
+    </resultMap>
+
+    <select id="findPenetrateTypes" resultType="java.lang.String">
+        SELECT DISTINCT PENETRATE_TYPE
+        FROM vw_tag_val_pt_detail
+        WHERE PORT_ID = #{portId}
+          AND VALID_DATE = #{bizDate}
+        ORDER BY PENETRATE_TYPE ASC
+    </select>
+
+    <select id="findHoldings" resultMap="holdingItemResultMap">
+        SELECT PORT_ID, VALID_DATE, SEC_ID, SEC_NAME, PENETRATE_TYPE, ACCOUNT_CLASS_TYPE,
+               HOLDING_AMOUNT, FULL_PRICE, FULL_MV, NET_COST, TOTAL_GL, UR_GL, R_GL,
+               CURRENCY AS CCY
+        FROM vw_tag_val_pt_detail
+        WHERE PORT_ID = #{portId}
+          AND VALID_DATE = #{bizDate}
+        <if test="penetrateType != null and penetrateType != ''">
+          AND PENETRATE_TYPE = #{penetrateType}
+        </if>
+        ORDER BY FULL_MV DESC
+        LIMIT 5000
+    </select>
+</mapper>

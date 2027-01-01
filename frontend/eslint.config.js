@@ -1,0 +1,110 @@
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import js from '@eslint/js';
+import vuePlugin from 'eslint-plugin-vue';
+import vueParser from 'vue-eslint-parser';
+import tseslint from 'typescript-eslint';
+
+// 自动发现业务切片目录，新增 features/<slice> 时无需手改 ESLint 配置
+const FEATURE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'src', 'features');
+const FEATURE_SLICES = readdirSync(FEATURE_DIR, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
+
+const noAxiosPatterns = [
+  {
+    group: ['axios', 'axios/**'],
+    message: 'FE-03: 仅 src/core/http.ts 允许 import axios，请通过 @/core/http 发起请求。',
+  },
+];
+
+const noComponentHttpPatterns = [
+  ...noAxiosPatterns,
+  {
+    group: ['@/core/http', '@/core/http.ts', '**/core/http', '**/core/http.ts'],
+    message: 'FE-03: 组件严禁直接发送 HTTP 请求，请通过 stores 或 features 切片调用。',
+  },
+];
+
+function sliceNoRestrictedImports(otherSlices) {
+  const patterns = [...noAxiosPatterns];
+  for (const slice of otherSlices) {
+    patterns.push({
+      group: [
+        `@/features/${slice}`,
+        `@/features/${slice}/**`,
+        `../${slice}`,
+        `../${slice}/**`,
+        `../../${slice}`,
+        `../../${slice}/**`,
+      ],
+      message: `FE-02: 严禁 features 同级切片互相 import（目标切片：${slice}）。`,
+    });
+  }
+  return ['error', { patterns }];
+}
+
+export default tseslint.config(
+  { ignores: ['dist/**', 'node_modules/**', 'coverage/**'] },
+  js.configs.recommended,
+  ...vuePlugin.configs['flat/recommended'],
+  {
+    files: ['**/*.{ts,vue}'],
+    plugins: {
+      '@typescript-eslint': tseslint.plugin,
+    },
+    rules: {
+      'no-undef': 'off',
+      'no-unused-vars': 'off',
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-unused-vars': 'error',
+    },
+  },
+  {
+    files: ['**/*.ts'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+    },
+  },
+  {
+    files: ['**/*.vue'],
+    languageOptions: {
+      parser: vueParser,
+      parserOptions: {
+        parser: tseslint.parser,
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+    },
+    rules: {
+      'vue/multi-word-component-names': 'off',
+    },
+  },
+  {
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/core/http.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: noAxiosPatterns }],
+    },
+  },
+  {
+    files: ['src/components/**/*.{ts,vue}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: noComponentHttpPatterns }],
+    },
+  },
+  ...FEATURE_SLICES.map((slice) => ({
+    files: [`src/features/${slice}/**/*.{ts,vue}`],
+    rules: {
+      'no-restricted-imports': sliceNoRestrictedImports(
+        FEATURE_SLICES.filter((other) => other !== slice),
+      ),
+    },
+  })),
+);

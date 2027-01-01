@@ -1,0 +1,50 @@
+-- Risk Analytics MVP - MySQL 8 极简初始化脚本（仅 4 张表）
+SET NAMES utf8mb4;
+
+CREATE DATABASE IF NOT EXISTS risk_mvp
+  DEFAULT CHARACTER SET utf8mb4
+  DEFAULT COLLATE utf8mb4_unicode_ci;
+
+USE risk_mvp;
+
+CREATE TABLE IF NOT EXISTS sys_user (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  username VARCHAR(64) NOT NULL COMMENT '登录账号',
+  password_hash VARCHAR(100) NOT NULL COMMENT 'BCrypt 密码哈希',
+  real_name VARCHAR(64) DEFAULT NULL COMMENT '姓名',
+  role_code VARCHAR(16) NOT NULL DEFAULT 'USER' COMMENT '角色编码',
+  data_scope VARCHAR(16) NOT NULL DEFAULT 'CUSTOM' COMMENT '数据范围: ALL/CUSTOM',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 1启用 0停用',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统用户';
+
+CREATE TABLE IF NOT EXISTS sys_user_portfolio (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  user_id BIGINT NOT NULL COMMENT '用户ID',
+  port_id VARCHAR(64) NOT NULL COMMENT '组合ID',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_user_port (user_id, port_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户组合授权';
+
+CREATE TABLE IF NOT EXISTS sys_config (
+  config_key VARCHAR(64) NOT NULL COMMENT '配置键',
+  config_value VARCHAR(256) NOT NULL COMMENT '配置值',
+  description VARCHAR(256) DEFAULT NULL COMMENT '配置说明',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (config_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统参数';
+
+CREATE TABLE IF NOT EXISTS sys_dict (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  dict_type VARCHAR(64) NOT NULL COMMENT '字典类型',
+  item_code VARCHAR(64) NOT NULL COMMENT '字典项编码',
+  item_label VARCHAR(128) NOT NULL COMMENT '字典项名称',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '排序',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 1启用 0停用',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_type_code (dict_type, item_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='静态字典';

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.analytics.trade.mapper.ck.TradeCkMapper">
+
+    <resultMap id="tradeItemResultMap" type="com.risk.analytics.trade.dto.TradeItemDto">
+        <result property="tradeId" column="TRADE_ID"/>
+        <result property="portId" column="PORT_ID"/>
+        <result property="tranDate" column="TRAN_DATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
+        <result property="secId" column="SEC_ID"/>
+        <result property="tranSide" column="TRAN_SIDE"/>
+        <result property="longQuantity" column="LONG_QUANTITY"/>
+        <result property="fullPrice" column="FULL_PRICE"/>
+        <result property="longAmount" column="LONG_AMOUNT"/>
+        <result property="longTranFee" column="LONG_TRAN_FEE"/>
+        <result property="tranCommision" column="TRAN_COMMISION"/>
+        <result property="tranStatus" column="TRAN_STATUS"/>
+        <result property="dealDep" column="DEAL_DEP"/>
+    </resultMap>
+
+    <select id="findTrades" resultMap="tradeItemResultMap">
+        SELECT TRADE_ID, PORT_ID, TRAN_DATE, SEC_ID, TRAN_SIDE, LONG_QUANTITY, FULL_PRICE,
+               LONG_AMOUNT, LONG_TRAN_FEE, TRAN_COMMISION, TRAN_STATUS, DEAL_DEP
+        FROM dwd_trn_trade
+        WHERE PORT_ID = #{portId}
+          AND TRAN_DATE IS NOT NULL
+          AND TRAN_DATE &gt;= #{startDate}
+          AND TRAN_DATE &lt;= #{endDate}
+        ORDER BY TRAN_DATE DESC, TRADE_ID DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countTrades" resultType="long">
+        SELECT COUNT(*)
+        FROM dwd_trn_trade
+        WHERE PORT_ID = #{portId}
+          AND TRAN_DATE IS NOT NULL
+          AND TRAN_DATE &gt;= #{startDate}
+          AND TRAN_DATE &lt;= #{endDate}
+    </select>
+</mapper>

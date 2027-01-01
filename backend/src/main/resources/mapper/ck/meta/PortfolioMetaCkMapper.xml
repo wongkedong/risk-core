@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.platform.meta.mapper.ck.PortfolioMetaCkMapper">
+
+    <resultMap id="portfolioItemResultMap" type="com.risk.platform.meta.dto.PortfolioItemDto">
+        <result property="portId" column="PORT_ID"/>
+        <result property="portName" column="PORT_NAME"/>
+        <result property="portRe" column="PORT_RE"/>
+        <result property="portType" column="PORT_TYPE"/>
+        <result property="ccy" column="CCY"/>
+        <result property="managers" column="MANAGERS"/>
+        <result property="dealDept" column="DEAL_DEPT"/>
+        <result property="vdate" column="VDATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
+        <result property="mdate" column="MDATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
+        <result property="parentPortId" column="PARENT_PORT_ID"/>
+        <result property="portStat" column="PORT_STAT"/>
+    </resultMap>
+
+    <select id="findValidPortfolios" resultMap="portfolioItemResultMap">
+        SELECT PORT_ID, PORT_NAME, PORT_RE, PORT_TYPE, CCY, MANAGERS, DEAL_DEPT,
+               VDATE, MDATE, PARENT_PORT_ID, '' AS PORT_STAT
+        FROM dwd_ptl_info
+        WHERE START_DATE &lt;= #{platformDate}
+          AND (END_DATE IS NULL OR END_DATE &gt;= #{platformDate})
+        ORDER BY PORT_ID ASC
+    </select>
+</mapper>

@@ -1,0 +1,29 @@
+# ---- Build output ----
+target/
+backend/target/
+
+# ---- Local / secrets ----
+application-local.yml
+*.local.yml
+.env
+*.env
+
+# ---- Frontend ----
+node_modules/
+dist/
+
+# ---- IDE ----
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db
+
+# ---- Logs ----
+*.log
+logs/

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.platform.auth.mapper.mysql.SysUserMapper">
+
+    <resultMap id="sysUserResultMap" type="com.risk.platform.auth.entity.SysUser">
+        <id property="id" column="id"/>
+        <result property="username" column="username"/>
+        <result property="passwordHash" column="password_hash"/>
+        <result property="realName" column="real_name"/>
+        <result property="roleCode" column="role_code"/>
+        <result property="dataScope" column="data_scope"/>
+        <result property="status" column="status"/>
+    </resultMap>
+
+    <select id="findByUsername" resultMap="sysUserResultMap">
+        SELECT id, username, password_hash, real_name, role_code, data_scope, status
+        FROM sys_user
+        WHERE username = #{username}
+        LIMIT 1
+    </select>
+
+    <select id="findPortIdsByUserId" resultType="java.lang.String">
+        SELECT port_id
+        FROM sys_user_portfolio
+        WHERE user_id = #{userId}
+        ORDER BY port_id ASC
+    </select>
+</mapper>

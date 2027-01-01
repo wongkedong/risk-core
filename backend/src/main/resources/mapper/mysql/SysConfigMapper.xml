@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.platform.meta.mapper.mysql.SysConfigMapper">
+
+    <select id="findConfigValue" resultType="java.lang.String">
+        SELECT config_value
+        FROM sys_config
+        WHERE config_key = #{configKey}
+        LIMIT 1
+    </select>
+
+    <update id="updateConfigValue">
+        UPDATE sys_config
+        SET config_value = #{configValue},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE config_key = #{configKey}
+    </update>
+</mapper>

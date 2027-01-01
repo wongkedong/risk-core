@@ -1,0 +1,113 @@
+# 前端开发规范（新增子模块与菜单）
+
+> 权威来源：根目录 `AGENTS.md` §4～§5 与 `.codebuddy/rules/arch.mdc`。本文是面向日常开发的操作手册，与架构宪法冲突时以 `AGENTS.md` 为准。
+
+## 1. 技术栈与目录锚点
+
+- 技术栈：Vue 3 + TypeScript + Vite + pnpm + Pinia + Vue Router + Element Plus + Tailwind CSS + ECharts；仅浅色主题，严禁深色主题与 Emoji。
+- 关键路径：
+
+```text
+frontend/src/
+├── core/          # 零业务依赖：types / http / format / navigation
+├── stores/        # 全局上下文：auth / context
+├── components/    # 跨页布局与纯展示组件（AppShell / NavDrawer / SubMenuTabs / ContextBar / MetricCard）
+├── router/        # 由 MENU_REGISTRY + MENU_COMPONENTS 自动生成业务路由
+└── features/      # 业务垂直切片：auth / overview / holding / trade / <新增切片>
+```
+
+- 依赖方向：`features -> components / stores -> core`，单向自上而下，严禁反向依赖与同级互调。
+
+## 2. 前端架构门禁与实战红线
+
+| 编号 | 规则 | 载体 |
+| :--- | :--- | :--- |
+| `FE-01` | `strict: true`，严禁隐式或显式 `any` | `vue-tsc --noEmit` + ESLint |
+| `FE-02` | `features/<A>` 严禁 import `features/<B>` | ESLint `no-restricted-imports`（自动发现切片目录） |
+| `FE-03` | 仅 `core/http.ts` 允许 `import axios`；组件严禁裸调 HTTP | ESLint `no-restricted-imports` |
+| `FE-04` | `.ts` / `.vue` 软上限 300 行、硬上限 500 行 | `scripts/arch-check.{sh,ps1}` |
+
+### 必须遵守的 5 条前端实战红线
+1. **零框架污染**：`core/` 严禁导入 `vue`、`vue-router`、`pinia`、`stores/*`、`components/*`、`features/*`。
+2. **统一格式化**：金融数值统一兼容 `number | string | null | undefined`，全部经 `core/format.ts` 格式化，空值统一展示 `--`；**严禁在业务组件内散落 `.toFixed()` 拼接**。
+3. **存储收口**：**严禁在 `stores/auth.ts` 之外直接读写 `localStorage` / `sessionStorage`**。
+4. **图表防泄漏**：凡使用 ECharts 的页面/组件，必须在 `onUnmounted` 中显式调用 `chart.dispose()` 并移除 `window.resize` 监听。
+5. **切页防串数**：标签栏切页默认**禁用 `keep-alive`**（若未来引入，所有页面必须在 `onActivated` 中比对 `portId / bizDate / dateRange` 变更并立即重查），严禁切回旧标签后残留上一个组合的数据。
+
+## 3. 声明式导航结构
+
+```text
+core/navigation.ts (MENU_REGISTRY / getMenuGroups / getDefaultHomePath / findMenuByPath)
+   ├── router/index.ts           MENU_COMPONENTS 懒加载映射 key -> Page.vue，生成 path/name/meta
+   ├── components/NavDrawer.vue  左侧常驻菜单 / 顶部悬浮下拉主菜单
+   ├── components/SubMenuTabs.vue 已打开页面标签栏（关闭其他 / 关闭左侧 / 关闭右侧）
+   ├── components/AppShell.vue   顶栏、布局切换、组合容器
+   └── components/ContextBar.vue 按 contextMode 渲染上下文控件
+```
+
+- `MENU_REGISTRY` 仅登记已上线的真实主菜单，严禁展示「敬请期待」等占位项。
+- 业务路由由 `getMenuGroups()` 自动生成：`path = item.path`、`name = item.key`、`meta = { title: item.label, menuKey: item.key, contextMode: item.contextMode }`；缺失 `MENU_COMPONENTS[item.key]` 会在启动时抛错。
+- `/`、已登录访问 `/login`、`/:pathMatch(.*)*` 均动态重定向至 `getDefaultHomePath()`，严禁保留旧扁平路径兼容。
+
+## 4. 命名与契约约定
+
+- 路径：`/<groupKey>/<itemKey>`，首期为 `/portfolio/overview`、`/portfolio/holding`、`/portfolio/trade`。
+- `MainMenuGroup.order` 升序展示；最小 `order` 且 `children` 非空的组的首个子菜单即默认首页，新增主菜单不得挤占现有 `order`。
+- `item.key` 与 `features/<slice>/` 目录名保持一致（小写连字符）且**全局唯一**；当后续扩展多个主菜单出现同名功能时，必须带域前缀区分（如 `risk-overview`、`attribution-summary`）。
+- `ContextMode`：`'portfolio-date'`（组合 + 单日）、`'portfolio-range'`（组合 + 日期区间）、`'none'`（整栏隐藏）；无需组合/日期的新模块统一选 `'none'`。
+
+## 5. 标准操作流程
+
+### 5.1 新增子菜单（同一主菜单下）
+
+1. 在 `frontend/src/core/navigation.ts` 追加子菜单项：
+
+```ts
+{
+  key: 'attribution',
+  label: '绩效归因',
+  path: '/portfolio/attribution',
+  contextMode: 'portfolio-date',
+}
+```
+
+2. 在 `frontend/src/router/index.ts` 的 `MENU_COMPONENTS` 中**强制使用懒加载函数**登记页面（严禁静态 `import`，防止主包膨胀）：
+
+```ts
+const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
+  overview: () => import('@/features/overview/OverviewPage.vue'),
+  holding: () => import('@/features/holding/HoldingPage.vue'),
+  trade: () => import('@/features/trade/TradePage.vue'),
+  attribution: () => import('@/features/attribution/AttributionPage.vue'),
+};
+```
+
+3. 新建 `frontend/src/features/attribution/`，包含 `AttributionPage.vue`、`api.ts`、`types.ts`、纯计算 `*Calc.ts`、`__tests__/*.spec.ts`。`eslint.config.js` 自动发现该目录并施加 `FE-02` 隔离，无需修改配置。
+4. 侧栏、顶部悬浮菜单、已打开页面标签栏、`ContextBar` 与路由 `meta` 自动生效，禁止改动四个布局组件。
+
+### 5.2 新增主菜单
+
+1. 在 `MENU_REGISTRY` 追加 `MainMenuGroup`（`key` 唯一、`label`、`order` 大于现有组、`children` 非空）。
+2. 为每个子菜单重复 5.1 第 2～3 步；默认首页保持不变。
+3. 仅当新模块需要新的上下文控件时，才扩展 `ContextMode` 与 `ContextBar.vue`，并补充对应单测。
+
+### 5.3 新增业务切片内部约定
+
+- 页面只做交互编排与组件组合；复杂纯计算抽取到 `*Calc.ts` 并配单测。
+- API 统一通过 `@/core/http` 发起，声明完整 TypeScript 入参/出参类型（严禁 `any`）。
+- 切片内不得 import 其他 `features/<B>`，共享能力下沉到 `core/` 或 `stores/`。
+
+## 6. 布局与视觉约定
+
+- 顶栏 48px：左侧 `风险绩效分析系统 | 主菜单组`（顶部模式，中间留白供后续扩展），右侧 `侧栏/顶栏切换 | 当前用户 | 退出`；不显示面包屑。
+- 左侧常驻导航 200px，正文与上下文栏、标签栏左对齐为 16px 间距；顶部模式悬浮主菜单向下展开下拉，点击子菜单后自动收起。
+- 标签栏只显示已打开页面，支持右键「关闭其他 / 关闭左侧 / 关闭右侧」；切页不得重置 `stores/context.ts` 的 `selectedPortId`、`bizDate`、`dateRange`。
+
+## 7. 交付前检查
+
+交付前必须执行并确保全部通过：
+
+```bash
+cd frontend && pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build
+cd .. && ./scripts/arch-check.sh      # Windows: powershell -ExecutionPolicy Bypass -File scripts/arch-check.ps1
+```

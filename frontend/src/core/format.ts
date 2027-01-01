@@ -1,0 +1,87 @@
+export type NumericInput = number | string | null | undefined;
+
+const EMPTY = '--';
+
+function toFiniteNumber(val: NumericInput): number | null {
+  if (val === null || val === undefined) {
+    return null;
+  }
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : null;
+  }
+  const trimmed = val.trim();
+  if (trimmed === '') {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function groupInteger(intPart: string): string {
+  return intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** 千分位数字格式化，默认保留 2 位小数；空值与非法值统一 "--"。 */
+export function formatNumber(val: NumericInput, digits = 2): string {
+  const num = toFiniteNumber(val);
+  if (num === null || !Number.isInteger(digits) || digits < 0 || digits > 20) {
+    return EMPTY;
+  }
+  const fixed = num.toFixed(digits);
+  const [intPart, fracPart] = fixed.split('.');
+  return fracPart ? `${groupInteger(intPart)}.${fracPart}` : groupInteger(intPart);
+}
+
+/** 单位净值/累计净值固定保留 4 位小数；空值 "--"。 */
+export function formatNav(val: NumericInput): string {
+  const num = toFiniteNumber(val);
+  return num === null ? EMPTY : num.toFixed(4);
+}
+
+/** 金额与份额默认千分位保留 2 位小数；空值 "--"。 */
+export function formatMoney(val: NumericInput): string {
+  return formatNumber(val, 2);
+}
+
+/** 比率保留 2 位小数，asPercent 为 true 时按百分比展示。 */
+export function formatRatio(val: NumericInput, asPercent = false): string {
+  const num = toFiniteNumber(val);
+  if (num === null) {
+    return EMPTY;
+  }
+  const formatted = formatNumber(asPercent ? num * 100 : num, 2);
+  return asPercent ? `${formatted}%` : formatted;
+}
+
+/** 文本空值统一 "--"。 */
+export function formatText(val: string | null | undefined): string {
+  if (val === null || val === undefined) {
+    return EMPTY;
+  }
+  const trimmed = val.trim();
+  return trimmed === '' ? EMPTY : trimmed;
+}
+
+/** 日期规范化为 YYYY-MM-DD，非法或空值返回 "--"。 */
+export function formatDate(val: string | null | undefined): string {
+  const text = formatText(val);
+  if (text === EMPTY) {
+    return EMPTY;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (!match) {
+    return text;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year
+    || date.getUTCMonth() !== month - 1
+    || date.getUTCDate() !== day
+  ) {
+    return EMPTY;
+  }
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
