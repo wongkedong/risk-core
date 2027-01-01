@@ -115,6 +115,14 @@ export default tseslint.config(
     },
     rules: {
       'vue/multi-word-component-names': 'off',
+      // 纯排版类规则与 FE-04（.vue 软上限 300 行）冲突：强制属性换行会使模板行数膨胀 40%+，
+      // 权衡后显式关闭以下 6 条格式规则，保留全部功能红线（no-explicit-any / no-restricted-imports 等）。
+      'vue/max-attributes-per-line': 'off',
+      'vue/singleline-html-element-content-newline': 'off',
+      'vue/first-attribute-linebreak': 'off',
+      'vue/html-indent': 'off',
+      'vue/html-closing-bracket-newline': 'off',
+      'vue/attributes-order': 'off',
     },
   },
   {

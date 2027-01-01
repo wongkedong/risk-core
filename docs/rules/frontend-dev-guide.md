@@ -98,6 +98,8 @@ const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
 - API 统一通过 `@/core/http` 发起，声明完整 TypeScript 入参/出参类型（严禁 `any`）。
 - 切片内不得 import 其他 `features/<B>`，共享能力下沉到 `core/` 或 `stores/`。
 - 通用展示组件：跨模块表格统一复用 `components/MetricDataTable.vue`（纯展示，禁止 import `features/*`/`stores/*`/`axios`，分页与 CSV 导出通过 `update:page` / `update:size` / `exportCsv` 事件外抛）；趋势图统一复用 `components/MetricTrendPanel.vue`（单产品按 `formatType` 分组，多产品按 `groupTrendsByMetric` 一指标一图，各序列对齐统一 `dates` 日期轴）。
+- 指标模板范式（「组合分析」三子菜单通用）：「产品总览 / 持仓分析 / 交易分析」统一经 `stores/metric.ts` 按 `moduleKey` 分桶加载指标目录与模板（`ensureLoaded(moduleKey)` 幂等），并复用 `components/MetricTemplateBar.vue`（模板下拉 + 弹窗入口）与 `components/MetricTemplateModal.vue`（个人模板 CRUD / 另存 / 设默认，走势勾选框仅在指标 `trendCapable` 时出现）。粒度白名单：`overview -> {PORTFOLIO}`、`holding -> {HOLDING, ASSET}`、`trade -> {TRADE, ASSET}`；后粒度指标（如 `dwd_ast_info` 的证券属性）可在多模块间零重复授权复用。
+- 明细行映射约定：切片私有行 DTO 需适配 `MetricDataTable` 的通用 `MetricTableRow`（`portId / portName / bizDate / secId? / secName? / items`），日期列映射保持原始口径（如交易明细将 `tranDate` 映射为 `bizDate` 展示）；CSV 导出按当前模板列动态生成，统一带 UTF-8 BOM 与 RFC 4180 转义（参考 `features/holding/csvExport.ts` 与 `features/trade/csvExport.ts`）。
 - 平台日由 `AppShell.vue` 顶栏右上角选择器调用 `context.updatePlatformDate` 持久化，变更后自动重置默认 `dateRange` 并重拉组合；页面不得自行修改平台日。
 
 ## 6. 布局与视觉约定

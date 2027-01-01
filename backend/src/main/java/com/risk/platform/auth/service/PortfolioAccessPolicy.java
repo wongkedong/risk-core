@@ -4,12 +4,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
+import com.risk.common.QueryGuards;
+
 /**
  * 组合数据权限守卫（ARCH-05 锚定接口）。
  */
 public interface PortfolioAccessPolicy {
 
-    int MAX_BATCH_PORTFOLIOS = 20;
+    int MAX_BATCH_PORTFOLIOS = QueryGuards.MAX_BATCH_PORTFOLIOS;
 
     void assertReadable(String portId);
 

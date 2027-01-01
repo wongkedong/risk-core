@@ -59,10 +59,6 @@ public class OverviewSourceCoordinator {
         this.metaService = metaService;
     }
 
-    public OverviewSourceCoordinator(MetaService metaService, CkMetricProjector metricProjector) {
-        this(metricProjector, metaService);
-    }
-
     public PageResult<OverviewMetricRow> getRecords(List<String> portIds, LocalDate startDate,
                                                     LocalDate endDate, ResolvedTemplate tpl,
                                                     int page, int size) {

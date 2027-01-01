@@ -3,39 +3,84 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.risk.analytics.trade.mapper.ck.TradeCkMapper">
 
-    <resultMap id="tradeItemResultMap" type="com.risk.analytics.trade.dto.TradeItemDto">
-        <result property="tradeId" column="TRADE_ID"/>
-        <result property="portId" column="PORT_ID"/>
-        <result property="tranDate" column="TRAN_DATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
-        <result property="secId" column="SEC_ID"/>
-        <result property="tranSide" column="TRAN_SIDE"/>
-        <result property="longQuantity" column="LONG_QUANTITY"/>
-        <result property="fullPrice" column="FULL_PRICE"/>
-        <result property="longAmount" column="LONG_AMOUNT"/>
-        <result property="longTranFee" column="LONG_TRAN_FEE"/>
-        <result property="tranCommision" column="TRAN_COMMISION"/>
-        <result property="tranStatus" column="TRAN_STATUS"/>
-        <result property="dealDep" column="DEAL_DEP"/>
-    </resultMap>
+    <!-- 交易统计 6 项固定过滤护栏：恒定排除已撤销记录，恒定 TRAN_SIDE LIKE 'T%' -->
+    <sql id="summaryBaseFilter">
+        WHERE PORT_ID IN
+        <foreach collection="portIds" item="portId" open="(" separator="," close=")">
+            #{portId}
+        </foreach>
+          AND TRAN_DATE BETWEEN #{startDate} AND #{endDate}
+          AND _sign = 1
+          AND TRAN_SIDE LIKE 'T%'
+          AND SEC_ID IS NOT NULL AND SEC_ID != ''
+          AND (IS_CANCEL IS NULL OR IS_CANCEL NOT IN ('1', 'Y'))
+    </sql>
 
-    <select id="findTrades" resultMap="tradeItemResultMap">
-        SELECT TRADE_ID, PORT_ID, TRAN_DATE, SEC_ID, TRAN_SIDE, LONG_QUANTITY, FULL_PRICE,
-               LONG_AMOUNT, LONG_TRAN_FEE, TRAN_COMMISION, TRAN_STATUS, DEAL_DEP
+    <select id="sumTradeKpis" resultType="com.risk.analytics.trade.dto.TradeKpiDto">
+        SELECT count() AS totalCount,
+               COALESCE(SUM(LONG_AMOUNT), 0) AS totalAmount,
+               COALESCE(SUM(COALESCE(LONG_TRAN_FEE, 0) + COALESCE(TRAN_COMMISION, 0)), 0) AS totalFee,
+               uniqExact(SEC_ID) AS secCount
         FROM dwd_trn_trade
-        WHERE PORT_ID = #{portId}
-          AND TRAN_DATE IS NOT NULL
-          AND TRAN_DATE &gt;= #{startDate}
-          AND TRAN_DATE &lt;= #{endDate}
-        ORDER BY TRAN_DATE DESC, TRADE_ID DESC
-        LIMIT #{limit} OFFSET #{offset}
+        <include refid="summaryBaseFilter"/>
     </select>
 
-    <select id="countTrades" resultType="long">
-        SELECT COUNT(*)
+    <select id="sumTradesDaily" resultType="com.risk.analytics.trade.dto.TradeDailyAggDto">
+        SELECT TRAN_DATE AS tranDate,
+               count() AS tradeCount,
+               COALESCE(SUM(LONG_AMOUNT), 0) AS totalAmount
         FROM dwd_trn_trade
-        WHERE PORT_ID = #{portId}
-          AND TRAN_DATE IS NOT NULL
-          AND TRAN_DATE &gt;= #{startDate}
-          AND TRAN_DATE &lt;= #{endDate}
+        <include refid="summaryBaseFilter"/>
+        GROUP BY TRAN_DATE
+        ORDER BY TRAN_DATE ASC
+        LIMIT 1000
+    </select>
+
+    <select id="sumTradesByTranSide" resultType="com.risk.analytics.trade.dto.TradeAggRowDto">
+        SELECT TRAN_SIDE AS category,
+               count() AS tradeCount,
+               COALESCE(SUM(LONG_AMOUNT), 0) AS totalAmount,
+               COALESCE(SUM(COALESCE(LONG_TRAN_FEE, 0) + COALESCE(TRAN_COMMISION, 0)), 0) AS totalFee
+        FROM dwd_trn_trade
+        <include refid="summaryBaseFilter"/>
+        GROUP BY TRAN_SIDE
+        ORDER BY totalAmount DESC
+        LIMIT 1000
+    </select>
+
+    <select id="sumTradesByTradeMarket" resultType="com.risk.analytics.trade.dto.TradeAggRowDto">
+        SELECT TRADE_MARKET AS category,
+               count() AS tradeCount,
+               COALESCE(SUM(LONG_AMOUNT), 0) AS totalAmount,
+               COALESCE(SUM(COALESCE(LONG_TRAN_FEE, 0) + COALESCE(TRAN_COMMISION, 0)), 0) AS totalFee
+        FROM dwd_trn_trade
+        <include refid="summaryBaseFilter"/>
+        GROUP BY TRADE_MARKET
+        ORDER BY totalAmount DESC
+        LIMIT 1000
+    </select>
+
+    <select id="sumTradesByCounterParty" resultType="com.risk.analytics.trade.dto.TradeAggRowDto">
+        SELECT COUNTER_PARTY AS category,
+               count() AS tradeCount,
+               COALESCE(SUM(LONG_AMOUNT), 0) AS totalAmount,
+               COALESCE(SUM(COALESCE(LONG_TRAN_FEE, 0) + COALESCE(TRAN_COMMISION, 0)), 0) AS totalFee
+        FROM dwd_trn_trade
+        <include refid="summaryBaseFilter"/>
+        GROUP BY COUNTER_PARTY
+        ORDER BY totalAmount DESC
+        LIMIT 1000
+    </select>
+
+    <select id="sumTradesBySecId" resultType="com.risk.analytics.trade.dto.TradeAggRowDto">
+        SELECT SEC_ID AS category,
+               count() AS tradeCount,
+               COALESCE(SUM(LONG_AMOUNT), 0) AS totalAmount,
+               COALESCE(SUM(COALESCE(LONG_TRAN_FEE, 0) + COALESCE(TRAN_COMMISION, 0)), 0) AS totalFee
+        FROM dwd_trn_trade
+        <include refid="summaryBaseFilter"/>
+        GROUP BY SEC_ID
+        ORDER BY totalAmount DESC
+        LIMIT 20000
     </select>
 </mapper>

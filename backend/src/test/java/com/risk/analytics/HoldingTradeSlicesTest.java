@@ -11,7 +11,7 @@ import com.risk.analytics.holding.mapper.ck.HoldingCkMapper;
 import com.risk.analytics.holding.service.HoldingChangeService;
 import com.risk.analytics.holding.service.HoldingService;
 import com.risk.analytics.trade.controller.TradeController;
-import com.risk.analytics.trade.dto.TradeItemDto;
+import com.risk.analytics.trade.dto.TradeMetricRow;
 import com.risk.analytics.trade.mapper.ck.TradeCkMapper;
 import com.risk.analytics.trade.service.TradeService;
 import com.risk.common.BizException;
@@ -27,6 +27,8 @@ import com.risk.platform.metric.dto.ResolvedTemplate;
 import com.risk.platform.metric.projector.AssetZipperRow;
 import com.risk.platform.metric.projector.CkMetricProjector;
 import com.risk.platform.metric.projector.HoldingProjectedRow;
+import com.risk.platform.metric.projector.TradeProjectedRow;
+import com.risk.platform.metric.projector.TradeProjectionQuery;
 import com.risk.platform.metric.service.MetricTemplateService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -82,7 +85,8 @@ class HoldingTradeSlicesTest {
         tradeMapper = mock(TradeCkMapper.class);
         holdingService = new HoldingService(holdingMapper, projector, accessPolicy,
                 metricTemplateService, metaService);
-        tradeService = new TradeService(tradeMapper, accessPolicy);
+        tradeService = new TradeService(tradeMapper, accessPolicy, projector,
+                metricTemplateService, metaService);
         when(metaService.listPortfolios(null)).thenReturn(List.of(
                 portfolio("P1", "稳健一号"), portfolio("P2", "成长二号")));
     }
@@ -256,56 +260,82 @@ class HoldingTradeSlicesTest {
     }
 
     @Test
-    void tradeRejectsOversizedRangeAndInvalidPaging() {
+    void tradeRecordsRejectsOversizedRangeAndInvalidPaging() {
         LocalDate start = LocalDate.of(2026, 1, 1);
         LocalDate endTooFar = LocalDate.of(2027, 1, 3);
         LocalDate endExact = LocalDate.of(2027, 1, 2);
 
-        assertBadRequest(() -> tradeService.getTrades("P1", start, endTooFar, 1, 50));
-        assertBadRequest(() -> tradeService.getTrades("P1", endExact, start, 1, 50));
-        assertBadRequest(() -> tradeService.getTrades("P1", start, endExact, 0, 50));
-        assertBadRequest(() -> tradeService.getTrades("P1", start, endExact, 1, 0));
-        assertBadRequest(() -> tradeService.getTrades("P1", start, endExact, 1, 201));
-        verifyNoInteractions(tradeMapper);
+        assertBadRequest(() -> tradeService.getTradeRecords(List.of("P1"), start, endTooFar, null,
+                List.of(), null, null, false, 1, 50));
+        assertBadRequest(() -> tradeService.getTradeRecords(List.of("P1"), endExact, start, null,
+                List.of(), null, null, false, 1, 50));
+        assertBadRequest(() -> tradeService.getTradeRecords(List.of("P1"), start, endExact, null,
+                List.of(), null, null, false, 0, 50));
+        assertBadRequest(() -> tradeService.getTradeRecords(List.of("P1"), start, endExact, null,
+                List.of(), null, null, false, 1, 0));
+        assertBadRequest(() -> tradeService.getTradeRecords(List.of("P1"), start, endExact, null,
+                List.of(), null, null, false, 1, 201));
+        verifyNoInteractions(tradeMapper, projector, metricTemplateService);
     }
 
     @Test
-    void tradeReturnsPageResultWithOffset() {
-        LocalDate start = LocalDate.of(2026, 1, 1);
-        LocalDate end = LocalDate.of(2026, 3, 31);
-        when(tradeMapper.countTrades("P1", start, end)).thenReturn(120L);
-        when(tradeMapper.findTrades("P1", start, end, 50, 50L)).thenReturn(List.of(trade("T1"), trade("T2")));
+    void tradeRecordsReturnsTemplateRowsWithPortAndSecNames() {
+        MetricDefDto longAmount = def("long_amount", "dwd_trn_trade", "LONG_AMOUNT", "DECIMAL", "TRADE");
+        when(metricTemplateService.resolveTemplate("trade", 10L))
+                .thenReturn(tpl(10L, List.of(longAmount)));
+        TradeProjectionQuery query = new TradeProjectionQuery(List.of("P1"), START, END,
+                List.of(), List.of(), null, false);
+        when(projector.countTradeRows(query)).thenReturn(2L);
+        when(projector.projectTradePage(query, List.of(longAmount), 2, 50))
+                .thenReturn(List.of(new TradeProjectedRow("T1", "P1", D, "S1",
+                        List.of(new MetricValueItem("long_amount", new BigDecimal("500"), null)))));
+        when(projector.projectAssetZipper(anyList(), eq(List.of("S1")), eq(START), eq(END)))
+                .thenReturn(List.of(new AssetZipperRow("S1", START, END,
+                        List.of(new MetricValueItem("sec_name", null, "国债A")))));
 
-        PageResult<TradeItemDto> result = tradeService.getTrades("P1", start, end, 2, 50);
+        PageResult<TradeMetricRow> result = tradeService.getTradeRecords(List.of("P1"), START, END,
+                10L, List.of(), null, null, false, 2, 50);
 
-        assertEquals(2, result.getItems().size());
+        assertEquals(2L, result.getTotal());
         assertEquals(2, result.getPage());
         assertEquals(50, result.getSize());
-        assertEquals(120L, result.getTotal());
-        verify(accessPolicy).assertReadable("P1");
-        verify(tradeMapper).findTrades("P1", start, end, 50, 50L);
+        TradeMetricRow row = result.getItems().get(0);
+        assertEquals("T1", row.tradeId());
+        assertEquals("稳健一号", row.portName());
+        assertEquals("国债A", row.secName());
+        assertEquals(new BigDecimal("500"), row.items().get(0).numericValue());
+        verify(accessPolicy).assertCanAccessAll(List.of("P1"));
     }
 
     @Test
-    void tradeEmptyItemsReturnsEmptyPage() {
-        LocalDate start = LocalDate.of(2026, 1, 1);
-        LocalDate end = LocalDate.of(2026, 1, 31);
-        when(tradeMapper.countTrades("P1", start, end)).thenReturn(0L);
-        when(tradeMapper.findTrades("P1", start, end, 20, 0L)).thenReturn(null);
+    void tradeRecordsEmptyCountReturnsEmptyPage() {
+        MetricDefDto longAmount = def("long_amount", "dwd_trn_trade", "LONG_AMOUNT", "DECIMAL", "TRADE");
+        when(metricTemplateService.resolveTemplate("trade", null))
+                .thenReturn(tpl(null, List.of(longAmount)));
+        TradeProjectionQuery query = new TradeProjectionQuery(List.of("P1"), START, END,
+                List.of(), List.of(), null, false);
+        when(projector.countTradeRows(query)).thenReturn(0L);
 
-        PageResult<TradeItemDto> result = tradeService.getTrades("P1", start, end, 1, 20);
+        PageResult<TradeMetricRow> result = tradeService.getTradeRecords(List.of("P1"), START, END,
+                null, List.of(), null, null, false, 1, 20);
 
         assertTrue(result.getItems().isEmpty());
         assertEquals(0L, result.getTotal());
+        verify(projector, never()).projectTradePage(any(), any(), anyInt(), anyInt());
     }
 
     @Test
     void controllersExposeHoldingAllocationAndTradeRoutes() throws Exception {
+        MetricDefDto longAmount = def("long_amount", "dwd_trn_trade", "LONG_AMOUNT", "DECIMAL", "TRADE");
         when(holdingMapper.findHoldings(List.of("P1"), D, PenetrationMode.DIRECT.penetrateTypes()))
                 .thenReturn(List.of(holding("P1", "S1", "交易性", new BigDecimal("100"))));
         when(holdingMapper.findNetAssets(List.of("P1"), D)).thenReturn(List.of());
-        when(tradeMapper.countTrades("P1", START, END)).thenReturn(1L);
-        when(tradeMapper.findTrades("P1", START, END, 20, 0L)).thenReturn(List.of(trade("T1")));
+        when(metricTemplateService.resolveTemplate("trade", 10L))
+                .thenReturn(tpl(10L, List.of(longAmount)));
+        when(projector.countTradeRows(any())).thenReturn(1L);
+        when(projector.projectTradePage(any(), anyList(), eq(1), eq(20)))
+                .thenReturn(List.of(new TradeProjectedRow("T1", "P1", D, "S1",
+                        List.of(new MetricValueItem("long_amount", new BigDecimal("500"), null)))));
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
                         new HoldingController(holdingService, mock(HoldingChangeService.class)),
@@ -325,9 +355,10 @@ class HoldingTradeSlicesTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].secId").value("S1"))
                 .andExpect(jsonPath("$.data.items[0].mvRatio").value(1.0));
-        mockMvc.perform(get("/api/analytics/trades")
-                        .param("portId", "P1").param("startDate", "2026-01-01")
-                        .param("endDate", "2026-01-31").param("page", "1").param("size", "20"))
+        mockMvc.perform(get("/api/analytics/trade/records")
+                        .param("portIds", "P1").param("startDate", "2026-01-01")
+                        .param("endDate", "2026-01-31").param("templateId", "10")
+                        .param("page", "1").param("size", "20"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].tradeId").value("T1"))
                 .andExpect(jsonPath("$.data.total").value(1));
@@ -370,14 +401,6 @@ class HoldingTradeSlicesTest {
         PortfolioItemDto item = new PortfolioItemDto();
         item.setPortId(portId);
         item.setPortName(portName);
-        return item;
-    }
-
-    private static TradeItemDto trade(String tradeId) {
-        TradeItemDto item = new TradeItemDto();
-        item.setTradeId(tradeId);
-        item.setPortId("P1");
-        item.setLongAmount(new BigDecimal("500.0000"));
         return item;
     }
 

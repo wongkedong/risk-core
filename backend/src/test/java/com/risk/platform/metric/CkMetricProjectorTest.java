@@ -13,6 +13,8 @@ import com.risk.platform.metric.projector.HoldingProjectedRow;
 import com.risk.platform.metric.projector.ProjectedKey;
 import com.risk.platform.metric.projector.ProjectedRow;
 import com.risk.platform.metric.projector.RegisteredCkTable;
+import com.risk.platform.metric.projector.TradeProjectedRow;
+import com.risk.platform.metric.projector.TradeProjectionQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -311,6 +313,129 @@ class CkMetricProjectorTest {
                 () -> projector.projectAssetZipper(List.of(ok), List.of(), START, END));
         assertEquals(ErrorCode.BAD_REQUEST, keyError.getErrorCode());
         verifyNoInteractions(jdbcTemplate);
+    }
+
+    @Test
+    void countTradeRowsAppliesFixedGuardsAndCancelSwitch() {
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.queryForObject(sqlCaptor.capture(), any(SqlParameterSource.class), any(Class.class)))
+                .thenReturn(5L);
+
+        TradeProjectionQuery excludeCancelled = new TradeProjectionQuery(
+                List.of("P001", "P002"), START, END, List.of("T0"), List.of(), "国泰君安", false);
+        assertEquals(5L, projector.countTradeRows(excludeCancelled));
+        String excludeSql = sqlCaptor.getValue();
+        assertTrue(excludeSql.contains("SELECT count() FROM dwd_trn_trade"), excludeSql);
+        assertTrue(excludeSql.contains("PORT_ID IN (:portIds)"), excludeSql);
+        assertTrue(excludeSql.contains("TRAN_DATE BETWEEN :startDate AND :endDate"), excludeSql);
+        assertTrue(excludeSql.contains("_sign = 1"), excludeSql);
+        assertTrue(excludeSql.contains("TRAN_SIDE LIKE 'T%'"), excludeSql);
+        assertTrue(excludeSql.contains("SEC_ID IS NOT NULL AND SEC_ID != ''"), excludeSql);
+        assertTrue(excludeSql.contains("TRAN_SIDE IN (:tranSides)"), excludeSql);
+        assertTrue(excludeSql.contains(
+                "(IS_CANCEL IS NULL OR IS_CANCEL NOT IN ('1', 'Y'))"), excludeSql);
+        assertTrue(excludeSql.contains("COUNTER_PARTY LIKE CONCAT('%', :counterPartyKeyword, '%')"), excludeSql);
+        assertTrue(!excludeSql.toUpperCase().contains("SELECT *"), excludeSql);
+        assertTrue(!excludeSql.toUpperCase().contains("FINAL"), excludeSql);
+        assertTrue(!excludeSql.toUpperCase().contains("JOIN"), excludeSql);
+
+        TradeProjectionQuery includeCancelled = new TradeProjectionQuery(
+                List.of("P001"), START, END, List.of(), List.of("S001"), null, true);
+        assertEquals(5L, projector.countTradeRows(includeCancelled));
+        String includeSql = sqlCaptor.getAllValues().get(1);
+        assertTrue(!includeSql.contains("IS_CANCEL"), includeSql);
+        assertTrue(includeSql.contains("SEC_ID IN (:matchedSecIds)"), includeSql);
+        assertTrue(!includeSql.contains("tranSides"), includeSql);
+        assertTrue(!includeSql.contains("counterPartyKeyword"), includeSql);
+    }
+
+    @Test
+    void projectTradePagePrunesColumnsUsesStableOrderingAndStrongTypes() throws SQLException {
+        MetricDefDto longAmount = def("long_amount", "dwd_trn_trade", "LONG_AMOUNT", "DECIMAL", "TRADE");
+        MetricDefDto tranSide = def("tran_side", "dwd_trn_trade", "TRAN_SIDE", "TEXT", "TRADE");
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), any(SqlParameterSource.class),
+                any(RowMapper.class))).thenReturn(List.of());
+
+        TradeProjectionQuery query = new TradeProjectionQuery(
+                List.of("P001"), START, END, List.of(), List.of(), null, false);
+        List<TradeProjectedRow> rows = projector.projectTradePage(query, List.of(longAmount, tranSide), 3, 50);
+
+        assertTrue(rows.isEmpty());
+        String sql = sqlCaptor.getValue();
+        assertTrue(sql.contains("SELECT TRADE_ID, PORT_ID, TRAN_DATE, SEC_ID, LONG_AMOUNT, TRAN_SIDE"
+                + " FROM dwd_trn_trade"), sql);
+        assertTrue(sql.contains("TRAN_SIDE LIKE 'T%'"), sql);
+        assertTrue(sql.contains("(IS_CANCEL IS NULL OR IS_CANCEL NOT IN ('1', 'Y'))"), sql);
+        assertTrue(sql.contains("ORDER BY TRAN_DATE DESC, TRADE_ID DESC LIMIT :size OFFSET :offset"), sql);
+        assertTrue(!sql.toUpperCase().contains("SELECT *"), sql);
+        assertTrue(!sql.toUpperCase().contains("FINAL"), sql);
+        assertTrue(!sql.toUpperCase().contains("JOIN"), sql);
+
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getString("TRADE_ID")).thenReturn("T001");
+        when(rs.getString("PORT_ID")).thenReturn("P001");
+        when(rs.getDate("TRAN_DATE")).thenReturn(java.sql.Date.valueOf(LocalDate.of(2025, 1, 2)));
+        when(rs.getString("SEC_ID")).thenReturn("S001");
+        when(rs.getBigDecimal("LONG_AMOUNT")).thenReturn(new BigDecimal("100000.00"));
+        when(rs.getString("TRAN_SIDE")).thenReturn("T0");
+        when(jdbcTemplate.query(anyString(), any(SqlParameterSource.class), any(RowMapper.class)))
+                .thenAnswer(invocation -> {
+                    RowMapper<?> mapper = invocation.getArgument(2);
+                    return List.of(mapper.mapRow(rs, 0));
+                });
+
+        List<TradeProjectedRow> mapped = projector.projectTradePage(query, List.of(longAmount, tranSide), 1, 20);
+        assertEquals(1, mapped.size());
+        TradeProjectedRow row = mapped.get(0);
+        assertEquals("T001", row.tradeId());
+        assertEquals("P001", row.portId());
+        assertEquals(LocalDate.of(2025, 1, 2), row.tranDate());
+        assertEquals("S001", row.secId());
+        assertEquals(new BigDecimal("100000.00"), row.items().get(0).numericValue());
+        assertEquals("T0", row.items().get(1).textValue());
+    }
+
+    @Test
+    void tradeProjectionRejectsCrossTableDefsEmptyPortIdsAndBlankKeyword() {
+        MetricDefDto wrongTable = def("long_amount", "vw_tag_val_pt_detail", "LONG_AMOUNT", "DECIMAL", "TRADE");
+        TradeProjectionQuery query = new TradeProjectionQuery(
+                List.of("P001"), START, END, List.of(), List.of(), null, false);
+        BizException tableError = assertThrows(BizException.class,
+                () -> projector.projectTradePage(query, List.of(wrongTable), 1, 20));
+        assertEquals(ErrorCode.BAD_REQUEST, tableError.getErrorCode());
+
+        TradeProjectionQuery emptyPorts = new TradeProjectionQuery(
+                List.of(), START, END, List.of(), List.of(), null, false);
+        BizException portError = assertThrows(BizException.class,
+                () -> projector.countTradeRows(emptyPorts));
+        assertEquals(ErrorCode.BAD_REQUEST, portError.getErrorCode());
+
+        BizException keywordError = assertThrows(BizException.class,
+                () -> projector.findSecIdsByKeyword("  ", START, END));
+        assertEquals(ErrorCode.BAD_REQUEST, keywordError.getErrorCode());
+        verifyNoInteractions(jdbcTemplate);
+    }
+
+    @Test
+    void findSecIdsByKeywordBuildsSafeZipperLikeQuery() {
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.queryForList(sqlCaptor.capture(), any(SqlParameterSource.class), any(Class.class)))
+                .thenReturn(List.of("S001"));
+
+        List<String> secIds = projector.findSecIdsByKeyword("国债", START, END);
+
+        assertEquals(List.of("S001"), secIds);
+        String sql = sqlCaptor.getValue();
+        assertTrue(sql.contains("SELECT DISTINCT SEC_ID FROM dwd_ast_info"), sql);
+        assertTrue(sql.contains("_sign = 1"), sql);
+        assertTrue(sql.contains("START_DATE <= :maxDate AND END_DATE >= :minDate"), sql);
+        assertTrue(sql.contains("SEC_ID LIKE CONCAT('%', :keyword, '%')"), sql);
+        assertTrue(sql.contains("SEC_ABBR LIKE CONCAT('%', :keyword, '%')"), sql);
+        assertTrue(sql.contains("LIMIT 500"), sql);
+        assertTrue(!sql.toUpperCase().contains("SELECT *"), sql);
+        assertTrue(!sql.toUpperCase().contains("FINAL"), sql);
+        assertTrue(!sql.toUpperCase().contains("JOIN"), sql);
     }
 
     private static int countOccurrences(String text, String keyword) {

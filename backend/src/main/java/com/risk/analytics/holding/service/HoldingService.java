@@ -12,6 +12,7 @@ import com.risk.analytics.holding.mapper.ck.HoldingCkMapper;
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
 import com.risk.common.PageResult;
+import com.risk.common.QueryGuards;
 import com.risk.platform.auth.service.PortfolioAccessPolicy;
 import com.risk.platform.meta.dto.PortfolioItemDto;
 import com.risk.platform.meta.service.MetaService;
@@ -26,10 +27,8 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -65,7 +64,7 @@ public class HoldingService {
     public HoldingAllocationDto getAllocation(List<String> portIds, LocalDate bizDate,
             String penetrationMode, String dimension) {
         portfolioAccessPolicy.assertCanAccessAll(portIds);
-        List<String> normalized = normalizePortIds(portIds);
+        List<String> normalized = QueryGuards.normalizePortIds(portIds);
         requireBizDate(bizDate);
         PenetrationMode mode = PenetrationMode.parse(penetrationMode);
         AllocationDimension dim = AllocationDimension.parse(dimension);
@@ -78,11 +77,11 @@ public class HoldingService {
     public PageResult<HoldingDetailRowDto> getAllocationDetails(List<String> portIds, LocalDate bizDate,
             String penetrationMode, String dimension, String category, int page, int size) {
         portfolioAccessPolicy.assertCanAccessAll(portIds);
-        List<String> normalized = normalizePortIds(portIds);
+        List<String> normalized = QueryGuards.normalizePortIds(portIds);
         requireBizDate(bizDate);
         PenetrationMode mode = PenetrationMode.parse(penetrationMode);
         AllocationDimension dim = AllocationDimension.parse(dimension);
-        validatePaging(page, size);
+        QueryGuards.requirePaging(page, size, MAX_PAGE_SIZE);
         List<HoldingItemDto> rows = loadHoldings(normalized, bizDate, mode);
         Map<String, String> assetCategories = dim.usesAssetTable()
                 ? loadAssetCategories(rows, bizDate, dim) : Map.of();
@@ -121,9 +120,9 @@ public class HoldingService {
     public PageResult<FullAssetMetricRow> getFullAssets(List<String> portIds, LocalDate startDate,
             LocalDate endDate, String penetrationMode, Long templateId, int page, int size) {
         portfolioAccessPolicy.assertCanAccessAll(portIds);
-        List<String> normalized = normalizePortIds(portIds);
-        validateRange(startDate, endDate);
-        validatePaging(page, size);
+        List<String> normalized = QueryGuards.normalizePortIds(portIds);
+        QueryGuards.requireDateRange(startDate, endDate, MAX_RANGE_DAYS);
+        QueryGuards.requirePaging(page, size, MAX_PAGE_SIZE);
         PenetrationMode mode = PenetrationMode.parse(penetrationMode);
         ResolvedTemplate tpl = metricTemplateService.resolveTemplate(MODULE_KEY, templateId);
         List<MetricDefDto> allDefs = tpl.metricDefs() == null ? List.of() : tpl.metricDefs();
@@ -176,8 +175,8 @@ public class HoldingService {
 
     public HoldingSeriesDto getHoldingSeries(List<String> portIds, LocalDate startDate, LocalDate endDate, String penetrationMode, String dimension) {
         portfolioAccessPolicy.assertCanAccessAll(portIds);
-        List<String> normalized = normalizePortIds(portIds);
-        validateRange(startDate, endDate);
+        List<String> normalized = QueryGuards.normalizePortIds(portIds);
+        QueryGuards.requireDateRange(startDate, endDate, MAX_RANGE_DAYS);
         PenetrationMode mode = PenetrationMode.parse(penetrationMode);
         AllocationDimension dim = AllocationDimension.parse(dimension);
         List<HoldingSeriesDailyRow> rows = holdingCkMapper.selectDailyMvForSeries(
@@ -250,47 +249,9 @@ public class HoldingService {
         return map;
     }
 
-    private List<String> normalizePortIds(List<String> portIds) {
-        if (portIds == null || portIds.isEmpty()) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "请至少选择一个有效组合");
-        }
-        LinkedHashSet<String> distinct = new LinkedHashSet<>();
-        for (String portId : portIds) {
-            if (portId == null || portId.isBlank()) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "请至少选择一个有效组合");
-            }
-            distinct.add(portId);
-        }
-        if (distinct.size() > PortfolioAccessPolicy.MAX_BATCH_PORTFOLIOS) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "单次最多支持查询 20 个组合");
-        }
-        return List.copyOf(distinct);
-    }
-
     private void requireBizDate(LocalDate bizDate) {
         if (bizDate == null) {
             throw new BizException(ErrorCode.BAD_REQUEST, "bizDate 不能为空");
-        }
-    }
-
-    private void validateRange(LocalDate startDate, LocalDate endDate) {
-        if (startDate == null || endDate == null) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "startDate 和 endDate 不能为空");
-        }
-        if (startDate.isAfter(endDate)) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "startDate 不能晚于 endDate");
-        }
-        if (ChronoUnit.DAYS.between(startDate, endDate) > MAX_RANGE_DAYS) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "日期区间跨度不能超过 366 天");
-        }
-    }
-
-    private void validatePaging(int page, int size) {
-        if (page < 1) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "page 必须大于等于 1");
-        }
-        if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "size 必须在 1~200 之间");
         }
     }
 

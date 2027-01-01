@@ -12,17 +12,19 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 实体粒度与模块准入白名单：overview -> {PORTFOLIO}，holding -> {HOLDING, ASSET}。
+ * 实体粒度与模块准入白名单：overview -> {PORTFOLIO}，holding -> {HOLDING, ASSET}，trade -> {TRADE, ASSET}。
  */
 final class MetricGrainPolicy {
 
     static final String GRAIN_PORTFOLIO = "PORTFOLIO";
     static final String GRAIN_HOLDING = "HOLDING";
     static final String GRAIN_ASSET = "ASSET";
+    static final String GRAIN_TRADE = "TRADE";
 
     private static final Map<String, Set<String>> MODULE_ALLOWED_GRAINS = Map.of(
             "overview", Set.of(GRAIN_PORTFOLIO),
-            "holding", Set.of(GRAIN_HOLDING, GRAIN_ASSET)
+            "holding", Set.of(GRAIN_HOLDING, GRAIN_ASSET),
+            "trade", Set.of(GRAIN_TRADE, GRAIN_ASSET)
     );
 
     private MetricGrainPolicy() {

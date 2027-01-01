@@ -69,7 +69,7 @@ class MetricTemplateServiceTest {
         RequestContext.set(USER);
         metadataMapper = mock(MetricMetadataMapper.class);
         templateMapper = mock(MetricTemplateMapper.class);
-        service = new MetricTemplateService(metadataMapper, templateMapper);
+        service = new MetricTemplateService(metadataMapper, templateMapper, null);
 
         when(metadataMapper.findEnabledByModule(MODULE)).thenAnswer(inv -> catalog());
         templates.add(template(1L, "全部基础指标", "SYSTEM", null, 1, ALL_CODES, "[\"nav\",\"lj_nav\"]"));
@@ -230,6 +230,22 @@ class MetricTemplateServiceTest {
     }
 
     @Test
+    void tradeTemplateRejectsPortfolioGrainAndAcceptsTradeAndAssetGrain() {
+        when(metadataMapper.findEnabledByModule("trade")).thenReturn(List.of(
+                grainMetric("nav", "dwd_val_summary", "NAV", "DECIMAL", "PORTFOLIO"),
+                grainMetric("long_amount", "dwd_trn_trade", "LONG_AMOUNT", "DECIMAL", "TRADE"),
+                grainMetric("sec_type", "dwd_ast_info", "SEC_TYPE", "TEXT", "ASSET")));
+
+        SaveMetricTemplateRequest bad = tradeRequest(List.of("nav", "long_amount"));
+        BizException ex = assertThrows(BizException.class, () -> service.createTemplate(bad));
+        assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
+
+        MetricTemplateDto created = service.createTemplate(tradeRequest(List.of("long_amount", "sec_type")));
+        assertEquals("trade", created.moduleKey());
+        assertEquals(List.of("long_amount", "sec_type"), created.metricCodes());
+    }
+
+    @Test
     void refreshCatalogFlagsGrainMismatchWithSourceTable() {
         MetaMetricEntity valid = grainMetric("nav", "dwd_val_summary", "NAV", "DECIMAL", "PORTFOLIO");
         MetaMetricEntity mismatch = grainMetric("full_mv", "dwd_val_summary", "FULL_MV",
@@ -282,6 +298,15 @@ class MetricTemplateServiceTest {
         SaveMetricTemplateRequest req = new SaveMetricTemplateRequest();
         req.setModuleKey("holding");
         req.setTemplateName("持仓自定义模板");
+        req.setMetricCodes(metricCodes);
+        req.setTrendMetricCodes(List.of());
+        return req;
+    }
+
+    private static SaveMetricTemplateRequest tradeRequest(List<String> metricCodes) {
+        SaveMetricTemplateRequest req = new SaveMetricTemplateRequest();
+        req.setModuleKey("trade");
+        req.setTemplateName("交易自定义模板");
         req.setMetricCodes(metricCodes);
         req.setTrendMetricCodes(List.of());
         return req;

@@ -127,7 +127,7 @@ final class CkHoldingProjectorHelper {
         return date == null ? null : date.toString();
     }
 
-    private static String mergeColumns(String keyColumns, Set<String> keySet, List<String> columns) {
+    static String mergeColumns(String keyColumns, Set<String> keySet, List<String> columns) {
         List<String> extras = new ArrayList<>();
         for (String column : columns) {
             if (!keySet.contains(column.toUpperCase(Locale.ROOT))) {

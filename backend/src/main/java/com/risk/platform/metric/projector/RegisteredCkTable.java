@@ -23,7 +23,8 @@ public enum RegisteredCkTable {
     TAG_PTL_ASSET_ALLT("tag_ptl_asset_allt", 5, true, "PORTFOLIO"),
     TAG_PTL_INFO("tag_ptl_info", 6, true, "PORTFOLIO"),
     VW_TAG_VAL_PT_DETAIL("vw_tag_val_pt_detail", 7, true, "HOLDING"),
-    DWD_AST_INFO("dwd_ast_info", 8, true, "ASSET");
+    DWD_AST_INFO("dwd_ast_info", 8, true, "ASSET"),
+    DWD_TRN_TRADE("dwd_trn_trade", 9, true, "TRADE");
 
     private final String tableName;
     private final int priority;

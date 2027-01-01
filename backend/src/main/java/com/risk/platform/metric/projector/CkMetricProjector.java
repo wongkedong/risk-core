@@ -170,6 +170,53 @@ public class CkMetricProjector {
         return ckJdbcTemplate.query(sql, params, rowMapper);
     }
 
+    /** 交易事实表总数统计：强制前置过滤 + 可选撤销开关，恒定 TRAN_SIDE LIKE 'T%'。 */
+    public long countTradeRows(TradeProjectionQuery query) {
+        CkTradeProjectorHelper.validateQuery(query);
+        String sql = CkTradeProjectorHelper.buildTradeCountSql(
+                RegisteredCkTable.DWD_TRN_TRADE.tableName(), query);
+        Long count = ckJdbcTemplate.queryForObject(sql, CkTradeProjectorHelper.buildParams(query), Long.class);
+        return count == null ? 0L : count;
+    }
+
+    /** 交易事实分页投影：按 TRAN_DATE DESC, TRADE_ID DESC 稳定排序，仅裁剪勾选物理列。 */
+    public List<TradeProjectedRow> projectTradePage(TradeProjectionQuery query,
+                                                    List<MetricDefDto> tradeMetrics, int page, int size) {
+        CkTradeProjectorHelper.validateQuery(query);
+        validatePage(page, size);
+        List<MetricDefDto> defs = tradeMetrics == null ? List.of() : tradeMetrics;
+        if (defs.isEmpty()) {
+            return List.of();
+        }
+        List<String> columns = CkHoldingProjectorHelper.validateDefsAndCollectColumns(
+                RegisteredCkTable.DWD_TRN_TRADE, defs, columnValidator);
+        String sql = CkTradeProjectorHelper.buildTradePageSql(
+                RegisteredCkTable.DWD_TRN_TRADE.tableName(), query, columns);
+        MapSqlParameterSource params = CkTradeProjectorHelper.buildParams(query)
+                .addValue("size", size)
+                .addValue("offset", (long) (page - 1) * size);
+        RowMapper<TradeProjectedRow> rowMapper =
+                (rs, rowNum) -> CkTradeProjectorHelper.mapTradeRow(rs, defs);
+        return ckJdbcTemplate.query(sql, params, rowMapper);
+    }
+
+    /** 证券关键字预查：模糊匹配 dwd_ast_info 证券代码/简称并返回候选 SEC_ID，严禁 CK JOIN。 */
+    public List<String> findSecIdsByKeyword(String keyword, LocalDate minDate, LocalDate maxDate) {
+        if (keyword == null || keyword.isBlank()) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "secKeyword 不能为空");
+        }
+        validateDates(minDate, maxDate);
+        String sql = "SELECT DISTINCT SEC_ID FROM " + RegisteredCkTable.DWD_AST_INFO.tableName()
+                + " WHERE _sign = 1 AND START_DATE <= :maxDate AND END_DATE >= :minDate"
+                + " AND (SEC_ID LIKE CONCAT('%', :keyword, '%')"
+                + " OR SEC_ABBR LIKE CONCAT('%', :keyword, '%')) LIMIT 500";
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("keyword", keyword.trim())
+                .addValue("minDate", minDate)
+                .addValue("maxDate", maxDate);
+        return ckJdbcTemplate.queryForList(sql, params, String.class);
+    }
+
     private List<ProjectedRow> project(RegisteredCkTable table, List<MetricDefDto> metricDefs,
                                        List<String> columns, Collection<String> portIds,
                                        LocalDate startDate, LocalDate endDate,
