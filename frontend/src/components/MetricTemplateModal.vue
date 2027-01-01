@@ -116,6 +116,7 @@ function handleCopy(): void {
 <template>
   <el-dialog
     v-model="visibleProxy"
+    class="metric-template-dialog"
     title="指标库模板配置"
     width="920px"
     :close-on-click-modal="false"
@@ -279,8 +280,8 @@ function handleCopy(): void {
 </template>
 
 <style scoped>
-.modal-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; min-height: 420px; max-height: 60vh; }
-.template-list, .template-editor { overflow-y: auto; border: 1px solid var(--color-line); border-radius: 4px; padding: 12px; }
+.modal-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; height: min(420px, 60vh); min-height: 0; overflow: hidden; }
+.template-list, .template-editor { min-height: 0; overflow-y: auto; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 4px; padding: 12px; }
 .pane-head, .editor-head, .action-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .template-row { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 4px; cursor: pointer; font-size: 13px; }
 .template-row.active { background: #EFF6FF; color: #1D4ED8; }

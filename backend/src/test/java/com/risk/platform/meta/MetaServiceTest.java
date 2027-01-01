@@ -149,6 +149,22 @@ class MetaServiceTest {
     }
 
     @Test
+    void listPortfoliosNormalizesJsonManagersToDisplayLabel() {
+        PortfolioItemDto jsonManagers = portfolio("P1", "稳健一号", "稳健");
+        jsonManagers.setManagers("{\"label\":\"投资经理5 \",\"key\":\"panqing\"}");
+        PortfolioItemDto plainManagers = portfolio("P2", "成长二号", "成长");
+        plainManagers.setManagers("pengxinyue");
+        when(portfolioMetaCkMapper.findValidPortfolios(any(LocalDate.class)))
+                .thenReturn(List.of(jsonManagers, plainManagers));
+        when(portfolioAccessPolicy.filterReadable(anyCollection())).thenReturn(Set.of("P1", "P2"));
+
+        List<PortfolioItemDto> result = metaService.listPortfolios(null);
+
+        assertEquals("投资经理5", result.get(0).getManagers());
+        assertEquals("pengxinyue", result.get(1).getManagers());
+    }
+
+    @Test
     void listPortfoliosCustomScopeOnlyReturnsAuthorized() {
         when(portfolioMetaCkMapper.findValidPortfolios(any(LocalDate.class)))
                 .thenReturn(List.of(portfolio("P1", "稳健一号", "稳健"), portfolio("P2", "成长二号", "成长")));

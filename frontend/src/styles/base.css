@@ -114,3 +114,13 @@ body,
 .nav-drawer--left .el-menu-item.is-active {
   font-weight: 600;
 }
+
+.metric-template-dialog.el-dialog {
+  --el-dialog-margin-top: 24px;
+  margin-bottom: 24px;
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+
+.metric-template-dialog .el-dialog__body { min-height: 0; overflow: hidden; }

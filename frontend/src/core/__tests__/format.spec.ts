@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatAxisNumber,
   formatDate,
   formatMoney,
   formatNav,
@@ -46,6 +47,14 @@ describe('core/format 金融数值与空值约定', () => {
     expect(formatRatio(0.12345)).toBe('0.12');
     expect(formatRatio('0.12345', true)).toBe('12.35%');
     expect(formatRatio(1, true)).toBe('100.00%');
+  });
+
+  it('formatAxisNumber 大数按万/亿缩写', () => {
+    expect(formatAxisNumber(2500000000)).toBe('25.00亿');
+    expect(formatAxisNumber(1500000)).toBe('150.00万');
+    expect(formatAxisNumber(-2500000000)).toBe('-25.00亿');
+    expect(formatAxisNumber(1.2345, 2)).toBe('1.23');
+    expect(formatAxisNumber(null)).toBe('--');
   });
 
   it('formatText 与 formatDate 规范化展示', () => {

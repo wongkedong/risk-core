@@ -1,5 +1,7 @@
 package com.risk.platform.meta.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.risk.common.BizException;
@@ -31,6 +33,7 @@ public class MetaService {
 
     static final String KEY_PLATFORM_DATE = "platform_date";
     static final String KEY_DEFAULT_DATE_RANGE_DAYS = "default_date_range_days";
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final SysConfigMapper sysConfigMapper;
     private final SysDictMapper sysDictMapper;
@@ -142,9 +145,36 @@ public class MetaService {
             if (row == null || row.getPortId() == null || row.getPortId().isBlank()) {
                 continue;
             }
+            row.setManagers(normalizeManagers(row.getManagers()));
             deduplicated.put(row.getPortId(), row);
         }
         return List.copyOf(deduplicated.values());
+    }
+
+    /** dwd_ptl_info.MANAGERS 存在 {"label":"投资经理5 ","key":"panqing"} 形态，提取可读 label 并去空白。 */
+    private static String normalizeManagers(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
+            return trimmed.isEmpty() ? null : trimmed;
+        }
+        try {
+            JsonNode node = JSON.readTree(trimmed);
+            for (String field : new String[]{"label", "key"}) {
+                JsonNode value = node.get(field);
+                if (value != null && value.isTextual()) {
+                    String text = value.asText().trim();
+                    if (!text.isEmpty()) {
+                        return text;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 非法 JSON 按原始文本展示，不影响主数据加载
+        }
+        return trimmed;
     }
 
     private boolean matchesKeyword(PortfolioItemDto item, String normalizedKeyword) {

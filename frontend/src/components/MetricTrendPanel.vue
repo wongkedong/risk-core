@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, watch, type ComponentPublicInstance } from 'vue';
 import * as echarts from 'echarts';
 import type { ECharts, EChartsOption } from 'echarts';
-import { formatMetricValue, formatNumber } from '@/core/format';
+import { formatAxisNumber, formatMetricValue } from '@/core/format';
 import {
   groupTrendsByFormatType,
   type MetricDefDto,
@@ -50,7 +50,7 @@ function buildOption(group: TrendFormatGroup<MetricDefDto>): EChartsOption {
   const unit = group.metrics[0]?.unit ?? '';
   return {
     animation: false,
-    grid: { left: 64, right: 24, top: 48, bottom: 36 },
+    grid: { left: 16, right: 24, top: 48, bottom: 36, containLabel: true },
     legend: {
       data: group.metrics.map((m) => m.metricName),
       top: 8,
@@ -77,12 +77,11 @@ function buildOption(group: TrendFormatGroup<MetricDefDto>): EChartsOption {
     },
     yAxis: {
       type: 'value',
-      scale: true,
       splitLine: { lineStyle: { color: '#E2E8F0' } },
       axisLabel: {
         color: '#64748B',
         fontSize: 11,
-        formatter: (value: number) => formatNumber(value, decimals),
+        formatter: (value: number) => formatAxisNumber(value, decimals),
       },
     },
     series: group.metrics.map((metric) => ({

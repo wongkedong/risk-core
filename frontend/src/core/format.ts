@@ -32,6 +32,22 @@ export function formatNumber(val: NumericInput, digits = 2): string {
   return fracPart ? `${groupInteger(intPart)}.${fracPart}` : groupInteger(intPart);
 }
 
+/** 坐标轴刻度：大数按 万/亿 缩写，避免长数字挤占绘图区或被裁剪；空值 "--"。 */
+export function formatAxisNumber(val: NumericInput, digits = 2): string {
+  const num = toFiniteNumber(val);
+  if (num === null) {
+    return EMPTY;
+  }
+  const abs = Math.abs(num);
+  if (abs >= 1e8) {
+    return `${formatNumber(num / 1e8, digits)}亿`;
+  }
+  if (abs >= 1e4) {
+    return `${formatNumber(num / 1e4, digits)}万`;
+  }
+  return formatNumber(num, digits);
+}
+
 /** 单位净值/累计净值固定保留 4 位小数；空值 "--"。 */
 export function formatNav(val: NumericInput): string {
   const num = toFiniteNumber(val);
