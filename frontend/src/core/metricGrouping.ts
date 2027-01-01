@@ -100,7 +100,21 @@ const FORMAT_GROUP_TITLES: Record<string, string> = {
   NUMBER: '份额走势',
   RATIO: '比率走势',
   PERCENT: '百分比走势',
+  PERCENT_VALUE: '百分比走势',
 };
+
+/** 关键字按指标名称或编码过滤并按分类聚合（仅影响展示，不改变已勾选集合）。 */
+export function filterMetricCategoryGroups<T extends MetricGroupDef>(
+  metricDefs: readonly T[],
+  keyword: string,
+): MetricCategoryGroup<T>[] {
+  const normalized = keyword.trim().toLowerCase();
+  const matched = normalized === ''
+    ? [...metricDefs]
+    : metricDefs.filter((def) => def.metricName.toLowerCase().includes(normalized)
+      || def.metricCode.toLowerCase().includes(normalized));
+  return groupMetricsByCategory(matched, matched.map((item) => item.metricCode));
+}
 
 /** 按 selectedCodes 顺序聚合成非空 category 分组；未选字段的类别绝不出现。 */
 export function groupMetricsByCategory<T extends MetricGroupDef>(
@@ -142,14 +156,15 @@ export function groupTrendsByFormatType<T extends MetricGroupDef>(
     if (!def) {
       continue;
     }
-    let group = groups.get(def.formatType);
+    const normalizedFormatType = def.formatType === 'PERCENT_VALUE' ? 'PERCENT' : def.formatType;
+    let group = groups.get(normalizedFormatType);
     if (!group) {
       group = {
-        formatType: def.formatType,
-        title: FORMAT_GROUP_TITLES[def.formatType] ?? def.formatType,
+        formatType: normalizedFormatType,
+        title: FORMAT_GROUP_TITLES[normalizedFormatType] ?? normalizedFormatType,
         metrics: [],
       };
-      groups.set(def.formatType, group);
+      groups.set(normalizedFormatType, group);
     }
     group.metrics.push(def);
   }

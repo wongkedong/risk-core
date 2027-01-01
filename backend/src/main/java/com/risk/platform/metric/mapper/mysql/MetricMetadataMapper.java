@@ -11,4 +11,6 @@ import java.util.List;
 public interface MetricMetadataMapper {
 
     List<MetaMetricEntity> findEnabledByModule(@Param("moduleKey") String moduleKey);
+
+    List<MetaMetricEntity> findAllEnabled();
 }

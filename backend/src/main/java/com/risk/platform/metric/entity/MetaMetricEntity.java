@@ -10,6 +10,10 @@ public class MetaMetricEntity {
     private String categoryCode;
     private String categoryName;
     private String sourceGroup;
+    private String metricKind;
+    private String sourceTable;
+    private String sourceColumn;
+    private String valueType;
     private String formatType;
     private Integer decimalPlaces;
     private String unit;
@@ -59,6 +63,38 @@ public class MetaMetricEntity {
 
     public void setSourceGroup(String sourceGroup) {
         this.sourceGroup = sourceGroup;
+    }
+
+    public String getMetricKind() {
+        return metricKind;
+    }
+
+    public void setMetricKind(String metricKind) {
+        this.metricKind = metricKind;
+    }
+
+    public String getSourceTable() {
+        return sourceTable;
+    }
+
+    public void setSourceTable(String sourceTable) {
+        this.sourceTable = sourceTable;
+    }
+
+    public String getSourceColumn() {
+        return sourceColumn;
+    }
+
+    public void setSourceColumn(String sourceColumn) {
+        this.sourceColumn = sourceColumn;
+    }
+
+    public String getValueType() {
+        return valueType;
+    }
+
+    public void setValueType(String valueType) {
+        this.valueType = valueType;
     }
 
     public String getFormatType() {

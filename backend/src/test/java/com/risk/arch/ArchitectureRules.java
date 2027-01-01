@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 可复用的架构门禁规则定义，ARCH-01 ~ ARCH-05。
+ * 可复用的架构门禁规则定义，ARCH-01 ~ ARCH-08。
  * 主门禁扫描 com.risk；负向自测通过 root 参数将同一套规则套用到测试夹具包上。
  */
 public final class ArchitectureRules {
@@ -69,13 +69,15 @@ public final class ArchitectureRules {
     public static final ArchRule ARCH_03_DATASOURCE_ISOLATION = arch03(BASE_PACKAGE);
     public static final ArchRule ARCH_04_TYPED_CONTRACT = arch04(BASE_PACKAGE);
     public static final ArchRule ARCH_05_PORTFOLIO_ACCESS_POLICY = arch05(BASE_PACKAGE);
+    public static final ArchRule ARCH_08_JDBC_TEMPLATE_WHITELIST = arch08(BASE_PACKAGE);
 
     public static final List<ArchRule> ALL = List.of(
             ARCH_01_LAYER_DIRECTION,
             ARCH_02_SLICE_ISOLATION,
             ARCH_03_DATASOURCE_ISOLATION,
             ARCH_04_TYPED_CONTRACT,
-            ARCH_05_PORTFOLIO_ACCESS_POLICY
+            ARCH_05_PORTFOLIO_ACCESS_POLICY,
+            ARCH_08_JDBC_TEMPLATE_WHITELIST
     );
 
     private ArchitectureRules() {
@@ -139,6 +141,33 @@ public final class ArchitectureRules {
                 .and().haveSimpleNameEndingWith("Service")
                 .should().dependOnClassesThat()
                 .haveFullyQualifiedName(root + ".platform.auth.service.PortfolioAccessPolicy")
+                .allowEmptyShould(true);
+    }
+
+    /**
+     * ARCH-08：JdbcTemplate 唯一白名单。
+     * 除 com.risk.platform.metric.projector.CkMetricProjector 外，任何类严禁依赖
+     * JdbcTemplate / NamedParameterJdbcTemplate。
+     */
+    public static ArchRule arch08(String root) {
+        String allowedProjector = root + ".platform.metric.projector.CkMetricProjector";
+        String allowedBeanFactory = root + ".platform.config.DataSourceConfig";
+        ArchRule noJdbcTemplate = ArchRuleDefinition.noClasses()
+                .that().resideInAPackage(root + "..")
+                .and().doNotHaveFullyQualifiedName(allowedProjector)
+                .and().doNotHaveFullyQualifiedName(allowedBeanFactory)
+                .should().dependOnClassesThat()
+                .haveFullyQualifiedName("org.springframework.jdbc.core.JdbcTemplate")
+                .allowEmptyShould(true);
+        ArchRule noNamedParameterJdbcTemplate = ArchRuleDefinition.noClasses()
+                .that().resideInAPackage(root + "..")
+                .and().doNotHaveFullyQualifiedName(allowedProjector)
+                .and().doNotHaveFullyQualifiedName(allowedBeanFactory)
+                .should().dependOnClassesThat()
+                .haveFullyQualifiedName("org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate")
+                .allowEmptyShould(true);
+        return CompositeArchRule.of(noJdbcTemplate)
+                .and(noNamedParameterJdbcTemplate)
                 .allowEmptyShould(true);
     }
 

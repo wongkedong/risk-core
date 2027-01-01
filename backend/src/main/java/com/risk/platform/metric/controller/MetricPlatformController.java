@@ -3,6 +3,7 @@ package com.risk.platform.metric.controller;
 import com.risk.common.Result;
 import com.risk.platform.metric.dto.CopyMetricTemplateRequest;
 import com.risk.platform.metric.dto.MetricDefDto;
+import com.risk.platform.metric.dto.MetricRefreshResultDto;
 import com.risk.platform.metric.dto.MetricTemplateDto;
 import com.risk.platform.metric.dto.SaveMetricTemplateRequest;
 import com.risk.platform.metric.service.MetricTemplateService;
@@ -35,6 +36,11 @@ public class MetricPlatformController {
     @GetMapping("/catalog")
     public Result<List<MetricDefDto>> getCatalog(@RequestParam("moduleKey") String moduleKey) {
         return Result.ok(metricTemplateService.getCatalog(moduleKey));
+    }
+
+    @PostMapping("/refresh")
+    public Result<MetricRefreshResultDto> refresh() {
+        return Result.ok(metricTemplateService.refreshCatalog());
     }
 
     @GetMapping("/templates")

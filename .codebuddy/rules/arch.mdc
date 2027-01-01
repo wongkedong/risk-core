@@ -15,6 +15,7 @@ alwaysApply: true
 - SQL 红线：禁 `SELECT *`、禁 CK `FINAL`、禁未授权大表 `JOIN`、`dwd_trn_trade` 明细必带 `LIMIT`。
 - 数值与契约：金融 DTO 统一 `BigDecimal`（禁 `double`/`float`）；接口层禁 `Map<String, Object>`；`analytics` 禁依赖 `*.mapper.mysql.*`。
 - 中间件与权限：禁引入 Redis / Nacos / MQ / MyBatis-Plus 等未批准依赖；严禁跳过 `PortfolioAccessPolicy`。
+- 受控列投影白名单：仅 `com.risk.platform.metric.projector.CkMetricProjector` 允许使用 ClickHouse 只读 `NamedParameterJdbcTemplate`，其余任何类严禁使用 `JdbcTemplate` / `NamedParameterJdbcTemplate`（`ARCH-08`）。
 - 体积红线：Java 源文件软上限 300 行、硬上限 500 行；Controller 只做校验、权限守卫与 Service 委派。
 
 ### 前端红线

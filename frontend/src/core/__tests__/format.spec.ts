@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   formatAxisNumber,
   formatDate,
+  formatMetricValue,
   formatMoney,
   formatNav,
   formatNumber,
   formatRatio,
   formatText,
+  type MetricFormatType,
   type NumericInput,
 } from '../format';
 
@@ -74,5 +76,26 @@ describe('core/format 金融数值与空值约定', () => {
       expect(formatRatio(input)).toBe('--');
       expect(formatRatio(input, true)).toBe('--');
     }
+  });
+
+  it('formatMetricValue 支持 PERCENT 与 PERCENT_VALUE 双口径', () => {
+    const cases: Array<[NumericInput, MetricFormatType, number, string]> = [
+      [0.0325, 'PERCENT', 2, '3.25%'],
+      ['0.0325', 'PERCENT', 4, '3.2500%'],
+      [3.25, 'PERCENT_VALUE', 2, '3.25%'],
+      ['3.25', 'PERCENT_VALUE', 3, '3.250%'],
+      [-0.05, 'PERCENT', 2, '-5.00%'],
+    ];
+    for (const [value, formatType, digits, expected] of cases) {
+      expect(formatMetricValue(value, null, formatType, digits)).toBe(expected);
+    }
+  });
+
+  it('PERCENT 与 PERCENT_VALUE 空值及非法输入统一返回 "--"', () => {
+    for (const input of INVALID_INPUTS) {
+      expect(formatMetricValue(input, null, 'PERCENT', 2)).toBe('--');
+      expect(formatMetricValue(input, null, 'PERCENT_VALUE', 2)).toBe('--');
+    }
+    expect(formatMetricValue(0.0325, null, 'PERCENT', -1)).toBe('--');
   });
 });

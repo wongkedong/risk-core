@@ -6,7 +6,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
 /**
- * 主架构门禁：只扫描 src/main/java 中的主代码类，逐条执行 ARCH-01 ~ ARCH-05。
+ * 主架构门禁：只扫描 src/main/java 中的主代码类，逐条执行 ARCH-01 ~ ARCH-05、ARCH-08。
  */
 class ArchitectureGuardTest {
 
@@ -37,5 +37,10 @@ class ArchitectureGuardTest {
     @Test
     void arch05_portfolioAccessPolicy() {
         ArchitectureRules.ARCH_05_PORTFOLIO_ACCESS_POLICY.check(MAIN_CLASSES);
+    }
+
+    @Test
+    void arch08_jdbcTemplateWhitelist() {
+        ArchitectureRules.ARCH_08_JDBC_TEMPLATE_WHITELIST.check(MAIN_CLASSES);
     }
 }

@@ -1,8 +1,5 @@
 package com.risk.platform.metric.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
 import com.risk.common.RequestContext;
@@ -11,13 +8,15 @@ import com.risk.platform.metric.dto.*;
 import com.risk.platform.metric.entity.*;
 import com.risk.platform.metric.mapper.mysql.MetricMetadataMapper;
 import com.risk.platform.metric.mapper.mysql.MetricTemplateMapper;
+import com.risk.platform.metric.projector.CkColumnValidator;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 模块无关指标目录与模板服务：白名单校验、权限隔离、默认模板解析。
+ * 模块无关指标目录与模板服务：白名单校验、权限隔离、默认模板解析与目录热刷新。
  */
 @Service
 public class MetricTemplateService {
@@ -27,22 +26,39 @@ public class MetricTemplateService {
 
     private static final String SCOPE_SYSTEM = "SYSTEM";
     private static final String SCOPE_PRIVATE = "PRIVATE";
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
 
-    private final MetricMetadataMapper metadataMapper;
+    private final MetricCatalogCache catalogCache;
     private final MetricTemplateMapper templateMapper;
+    private final CkColumnValidator columnValidator;
 
     public MetricTemplateService(MetricMetadataMapper metadataMapper, MetricTemplateMapper templateMapper) {
-        this.metadataMapper = metadataMapper;
+        this(metadataMapper, templateMapper, null);
+    }
+
+    @Autowired
+    public MetricTemplateService(MetricMetadataMapper metadataMapper, MetricTemplateMapper templateMapper,
+                                 CkColumnValidator columnValidator) {
+        this.catalogCache = new MetricCatalogCache(metadataMapper);
         this.templateMapper = templateMapper;
+        this.columnValidator = columnValidator;
     }
 
     public List<MetricDefDto> getCatalog(String moduleKey) {
         requireModuleKey(moduleKey);
-        List<MetaMetricEntity> rows = metadataMapper.findEnabledByModule(moduleKey);
-        if (rows == null) return List.of();
-        return rows.stream().map(this::toDef).toList();
+        return catalogCache.getCatalog(moduleKey);
+    }
+
+    /** 热刷新目录缓存并触发 CkColumnValidator 重新校验物理绑定。 */
+    public MetricRefreshResultDto refreshCatalog() {
+        catalogCache.invalidateAll();
+        if (columnValidator != null) {
+            columnValidator.refresh();
+        }
+        List<MetaMetricEntity> rows = catalogCache.findAllEnabled();
+        if (columnValidator != null) {
+            return columnValidator.validateMetrics(rows);
+        }
+        return new MetricRefreshResultDto(rows.size(), rows.size(), List.of());
     }
 
     public List<MetricTemplateDto> listTemplates(String moduleKey) {
@@ -263,12 +279,6 @@ public class MetricTemplateService {
         return new ArrayList<>(new LinkedHashSet<>(codes));
     }
 
-    private MetricDefDto toDef(MetaMetricEntity e) {
-        return new MetricDefDto(e.getMetricCode(), e.getMetricName(), e.getCategoryCode(), e.getCategoryName(),
-                e.getSourceGroup(), e.getFormatType(), e.getDecimalPlaces(), e.getUnit(), e.getTrendCapable(),
-                e.getDescription(), e.getSortOrder());
-    }
-
     private MetricTemplateDto toDto(UserMetricTemplateEntity e, boolean isDefault) {
         return new MetricTemplateDto(e.getId(), e.getModuleKey(), e.getTemplateName(), e.getScope(),
                 e.getOwnerUserId(), isDefault, parseCodes(e.getMetricCodesJson()),
@@ -276,22 +286,11 @@ public class MetricTemplateService {
     }
 
     private List<String> parseCodes(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        try {
-            return OBJECT_MAPPER.readValue(json, STRING_LIST);
-        } catch (JsonProcessingException ex) {
-            throw new BizException(ErrorCode.INTERNAL_ERROR, "模板指标配置解析失败", ex);
-        }
+        return MetricTemplateJson.parseCodes(json);
     }
 
     private String toJson(List<String> codes) {
-        try {
-            return OBJECT_MAPPER.writeValueAsString(codes);
-        } catch (JsonProcessingException ex) {
-            throw new BizException(ErrorCode.INTERNAL_ERROR, "模板指标配置序列化失败", ex);
-        }
+        return MetricTemplateJson.toJson(codes);
     }
 
     private record NormalizedCodes(List<String> metricCodes, List<String> trendMetricCodes) {

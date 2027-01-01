@@ -69,6 +69,15 @@ export function formatRatio(val: NumericInput, asPercent = false): string {
   return asPercent ? `${formatted}%` : formatted;
 }
 
+function formatPercent(val: NumericInput, digits: number, decimalScale: boolean): string {
+  const num = toFiniteNumber(val);
+  if (num === null || !Number.isInteger(digits) || digits < 0 || digits > 20) {
+    return EMPTY;
+  }
+  const value = decimalScale ? num * 100 : num;
+  return `${value.toFixed(digits)}%`;
+}
+
 /** 文本空值统一 "--"。 */
 export function formatText(val: string | null | undefined): string {
   if (val === null || val === undefined) {
@@ -86,7 +95,8 @@ export type MetricFormatType =
   | 'AMOUNT'
   | 'NUMBER'
   | 'RATIO'
-  | 'PERCENT';
+  | 'PERCENT'
+  | 'PERCENT_VALUE';
 
 /** 按 formatType 分发格式化，空值与非法值统一返回 "--"。 */
 export function formatMetricValue(
@@ -108,7 +118,9 @@ export function formatMetricValue(
     case 'RATIO':
       return formatRatio(numericVal, false);
     case 'PERCENT':
-      return formatRatio(numericVal, true);
+      return formatPercent(numericVal, decimalPlaces, true);
+    case 'PERCENT_VALUE':
+      return formatPercent(numericVal, decimalPlaces, false);
     default: {
       const text = formatText(textVal);
       if (text !== EMPTY) {

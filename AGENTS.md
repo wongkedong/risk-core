@@ -35,6 +35,7 @@ common    (零依赖原语层)
 - SQL：严禁 `SELECT *`；严禁 CK `FINAL`；严禁未授权大表 `JOIN`；严禁 `dwd_trn_trade` 明细查询缺少 `LIMIT`（`COUNT(*)` 除外）。
 - 数值与契约：金融 DTO 严禁使用 `double`/`float`/`Double`/`Float`，统一 `BigDecimal`；接口层严禁使用 `Map<String, Object>`。
 - 依赖与隔离：严禁引入 Redis / Nacos / MQ / MyBatis-Plus 等未批准中间件；`analytics` 严禁依赖任何 `*.mapper.mysql.*`。
+- 受控列投影白名单：仅 `com.risk.platform.metric.projector.CkMetricProjector` 允许使用 ClickHouse 只读 `NamedParameterJdbcTemplate` 执行受控列投影；除该类外，后端任何类严禁注入或使用 `JdbcTemplate` / `NamedParameterJdbcTemplate`（由 `ARCH-08` 强制拦截）。
 - 权限：严禁绕过 `PortfolioAccessPolicy`，所有组合数据切片入口必须校验组合权限。
 - 工程纪律：严禁 `pom.xml` 配置 `skipTests=true`，严禁给架构门禁测试加 `@Disabled`。
 - 体积约束：Java 源文件软上限 300 行、硬上限 500 行；Controller 只做参数校验、权限守卫、委派 Service 并包装 `Result<T>`。

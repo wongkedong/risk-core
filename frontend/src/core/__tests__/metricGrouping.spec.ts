@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatMetricValue, type MetricFormatType } from '../format';
 import {
+  filterMetricCategoryGroups,
   groupMetricsByCategory,
   groupTrendsByFormatType,
   groupTrendsByMetric,
@@ -135,5 +136,38 @@ describe('core/format 通用分发 formatMetricValue', () => {
     expect(formatMetricValue(null, null, 'NAV', 4)).toBe('--');
     expect(formatMetricValue('abc', '', 'AMOUNT', 2, '元')).toBe('--');
     expect(formatMetricValue(null, '', 'TEXT', 2)).toBe('--');
+  });
+});
+
+describe('Phase 3B 双口径百分比与检索过滤', () => {
+  const percentCatalog: MetricDefDto[] = [
+    def('port_return_1d', 'PERF_DAILY', '收益与业绩', 'PERCENT', true, 4),
+    def('max_drawdown_1y', 'RISK_DAILY', '风险与久期', 'PERCENT', true, 4),
+    def('allt_cash_ratio', 'ALLOC_ALLT', '大类资产配置(穿透)', 'PERCENT_VALUE', true, 4),
+  ];
+
+  it('PERCENT 与 PERCENT_VALUE 归入同一百分比走势分组', () => {
+    const groups = groupTrendsByFormatType(percentCatalog, ['port_return_1d', 'allt_cash_ratio']);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].formatType).toBe('PERCENT');
+    expect(groups[0].title).toBe('百分比走势');
+    expect(groups[0].metrics.map((item) => item.metricCode))
+      .toEqual(['port_return_1d', 'allt_cash_ratio']);
+  });
+
+  it('filterMetricCategoryGroups 按名称或编码搜索并保留分类顺序', () => {
+    const catalogWithNames: MetricDefDto[] = [
+      { ...percentCatalog[0], metricName: '当日收益率' },
+      { ...percentCatalog[1], metricName: '今年以来最大回撤' },
+      { ...percentCatalog[2], metricName: '现金及活期占比' },
+    ];
+    const byName = filterMetricCategoryGroups(catalogWithNames, '回撤');
+    expect(byName).toHaveLength(1);
+    expect(byName[0].metrics.map((item) => item.metricCode)).toEqual(['max_drawdown_1y']);
+    const byCode = filterMetricCategoryGroups(catalogWithNames, 'ALLT_');
+    expect(byCode).toHaveLength(1);
+    expect(byCode[0].metrics.map((item) => item.metricCode)).toEqual(['allt_cash_ratio']);
+    expect(filterMetricCategoryGroups(catalogWithNames, '  ')).toHaveLength(3);
+    expect(filterMetricCategoryGroups(catalogWithNames, '不存在')).toEqual([]);
   });
 });

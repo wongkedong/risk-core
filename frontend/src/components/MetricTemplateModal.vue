@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { groupMetricsByCategory, isTrendSelectionAllowed, MAX_TREND_METRICS, MIN_VISIBLE_METRICS, type MetricDefDto, type MetricTemplateDto, type SaveMetricTemplatePayload } from '@/core/metricGrouping';
+import { computed } from 'vue';
+import { isTrendSelectionAllowed, type MetricDefDto, type MetricTemplateDto, type SaveMetricTemplatePayload } from '@/core/metricGrouping';
+import { useMetricTemplateDraft } from './useMetricTemplateDraft';
+
 const props = withDefaults(defineProps<{
   visible: boolean;
   catalog: MetricDefDto[];
@@ -9,6 +11,7 @@ const props = withDefaults(defineProps<{
   saving?: boolean;
   moduleKey?: string;
 }>(), { saving: false, moduleKey: '' });
+
 const emit = defineEmits<{
   'update:visible': [value: boolean];
   create: [payload: SaveMetricTemplatePayload];
@@ -17,100 +20,22 @@ const emit = defineEmits<{
   copy: [id: number, templateName: string];
   setDefault: [id: number];
 }>();
+
 const visibleProxy = computed({
   get: () => props.visible,
   set: (value: boolean) => emit('update:visible', value),
 });
-const selectedId = ref<number | null>(props.activeTemplateId);
-const isCreating = ref(false);
-const draftName = ref('');
-const draftMetricCodes = ref<string[]>([]);
-const draftTrendCodes = ref<string[]>([]);
-const showCopyInput = ref(false);
-const copyName = ref('');
-const selectedTemplate = computed<MetricTemplateDto | null>(
-  () => props.templates.find((item) => item.id === selectedId.value) ?? null,
-);
-const isReadOnly = computed(() => !isCreating.value && selectedTemplate.value?.scope === 'SYSTEM');
-const categories = computed(() =>
-  groupMetricsByCategory(props.catalog, props.catalog.map((item) => item.metricCode)));
-const selectedSet = computed(() => new Set(draftMetricCodes.value));
-const trendSet = computed(() => new Set(draftTrendCodes.value));
-const trendLimitReached = computed(() => draftTrendCodes.value.length >= MAX_TREND_METRICS);
-const canSave = computed(() => draftName.value.trim().length > 0
-  && draftMetricCodes.value.length >= MIN_VISIBLE_METRICS
-  && !props.saving);
-function syncDraftFromTemplate(): void {
-  const tpl = selectedTemplate.value;
-  isCreating.value = false;
-  showCopyInput.value = false;
-  copyName.value = '';
-  draftName.value = tpl?.templateName ?? '';
-  draftMetricCodes.value = [...(tpl?.metricCodes ?? [])];
-  draftTrendCodes.value = [...(tpl?.trendMetricCodes ?? [])];
-}
-watch(() => props.visible, (visible) => {
-  if (!visible) return;
-  selectedId.value = props.activeTemplateId ?? props.templates[0]?.id ?? null;
-  syncDraftFromTemplate();
+
+const {
+  selectedId, isCreating, draftName, draftMetricCodes, draftTrendCodes, keyword,
+  selectedTemplate, isReadOnly, categories, selectedSet, trendSet, trendLimitReached,
+  canSave, showCopyInput, copyName, selectTemplate, startCreate, toggleMetric, toggleTrend,
+  moveMetric, isCollapsed, toggleCollapse, selectCategory, clearCategory, handleSave, handleCopy,
+} = useMetricTemplateDraft(props, {
+  create: (payload) => emit('create', payload),
+  update: (id, payload) => emit('update', id, payload),
+  copy: (id, name) => emit('copy', id, name),
 });
-function selectTemplate(id: number): void {
-  selectedId.value = id;
-  syncDraftFromTemplate();
-}
-function startCreate(): void {
-  isCreating.value = true;
-  selectedId.value = null;
-  showCopyInput.value = false;
-  draftName.value = '我的指标模板';
-  draftMetricCodes.value = props.catalog.map((item) => item.metricCode);
-  draftTrendCodes.value = [];
-}
-function toggleMetric(code: string): void {
-  if (isReadOnly.value) return;
-  if (selectedSet.value.has(code)) {
-    draftMetricCodes.value = draftMetricCodes.value.filter((item) => item !== code);
-    draftTrendCodes.value = draftTrendCodes.value.filter((item) => item !== code);
-  } else {
-    draftMetricCodes.value = [...draftMetricCodes.value, code];
-  }
-}
-function toggleTrend(metric: MetricDefDto): void {
-  if (isReadOnly.value) return;
-  if (!isTrendSelectionAllowed(metric, draftMetricCodes.value, draftTrendCodes.value)) return;
-  if (trendSet.value.has(metric.metricCode)) {
-    draftTrendCodes.value = draftTrendCodes.value.filter((item) => item !== metric.metricCode);
-  } else {
-    draftTrendCodes.value = [...draftTrendCodes.value, metric.metricCode];
-  }
-}
-function moveMetric(index: number, delta: -1 | 1): void {
-  if (isReadOnly.value) return;
-  const target = index + delta;
-  const codes = [...draftMetricCodes.value];
-  if (target < 0 || target >= codes.length) return;
-  [codes[index], codes[target]] = [codes[target], codes[index]];
-  draftMetricCodes.value = codes;
-}
-function buildPayload(): SaveMetricTemplatePayload {
-  return {
-    moduleKey: props.moduleKey || selectedTemplate.value?.moduleKey || '',
-    templateName: draftName.value.trim(),
-    metricCodes: [...draftMetricCodes.value],
-    trendMetricCodes: [...draftTrendCodes.value],
-  };
-}
-function handleSave(): void {
-  if (!canSave.value) return;
-  if (isCreating.value) emit('create', buildPayload());
-  else if (selectedId.value !== null) emit('update', selectedId.value, buildPayload());
-}
-function handleCopy(): void {
-  if (selectedId.value === null || !copyName.value.trim()) return;
-  emit('copy', selectedId.value, copyName.value.trim());
-  showCopyInput.value = false;
-  copyName.value = '';
-}
 </script>
 
 <template>
@@ -209,50 +134,92 @@ function handleCopy(): void {
             class="hint"
           >系统预置模板为只读预览，可另存为副本后编辑</span>
         </div>
+        <div class="metric-toolbar">
+          <el-input
+            v-model="keyword"
+            size="small"
+            clearable
+            placeholder="搜索指标名称或编码"
+            class="search-input"
+          />
+        </div>
+        <div
+          v-if="categories.length === 0"
+          class="empty-hint"
+        >
+          未找到匹配指标
+        </div>
         <div
           v-for="group in categories"
           :key="group.categoryCode"
           class="metric-group"
         >
           <div class="group-title">
-            {{ group.categoryName }}
-          </div>
-          <div
-            v-for="metric in group.metrics"
-            :key="metric.metricCode"
-            class="metric-row"
-          >
-            <el-checkbox
-              :model-value="selectedSet.has(metric.metricCode)"
-              :disabled="isReadOnly"
-              @change="toggleMetric(metric.metricCode)"
+            <el-button
+              size="small"
+              text
+              @click="toggleCollapse(group.categoryCode)"
             >
-              {{ metric.metricName }}
-            </el-checkbox>
-            <el-checkbox
-              v-if="metric.trendCapable && selectedSet.has(metric.metricCode)"
-              :model-value="trendSet.has(metric.metricCode)"
-              :disabled="isReadOnly || !isTrendSelectionAllowed(metric, draftMetricCodes, draftTrendCodes)"
-              class="trend-check"
-              @change="toggleTrend(metric)"
-            >
-              走势图
-            </el-checkbox>
-            <div
-              v-if="selectedSet.has(metric.metricCode)"
-              class="order-buttons"
-            >
+              {{ isCollapsed(group.categoryCode) ? '展开' : '收起' }}
+            </el-button>
+            <span class="group-name">{{ group.categoryName }}</span>
+            <span class="group-actions">
               <el-button
-                v-for="step in ([-1, 1] as const)"
-                :key="step"
                 size="small"
-                :disabled="isReadOnly || draftMetricCodes.indexOf(metric.metricCode) + step < 0 || draftMetricCodes.indexOf(metric.metricCode) + step >= draftMetricCodes.length"
-                @click="moveMetric(draftMetricCodes.indexOf(metric.metricCode), step)"
+                text
+                :disabled="isReadOnly"
+                @click="selectCategory(group)"
               >
-                {{ step < 0 ? '上移' : '下移' }}
+                全选
               </el-button>
-            </div>
+              <el-button
+                size="small"
+                text
+                :disabled="isReadOnly"
+                @click="clearCategory(group)"
+              >
+                清空
+              </el-button>
+            </span>
           </div>
+          <template v-if="!isCollapsed(group.categoryCode)">
+            <div
+              v-for="metric in group.metrics"
+              :key="metric.metricCode"
+              class="metric-row"
+            >
+              <el-checkbox
+                :model-value="selectedSet.has(metric.metricCode)"
+                :disabled="isReadOnly"
+                @change="toggleMetric(metric.metricCode)"
+              >
+                {{ metric.metricName }}
+              </el-checkbox>
+              <el-checkbox
+                v-if="metric.trendCapable && selectedSet.has(metric.metricCode)"
+                :model-value="trendSet.has(metric.metricCode)"
+                :disabled="isReadOnly || !isTrendSelectionAllowed(metric, draftMetricCodes, draftTrendCodes)"
+                class="trend-check"
+                @change="toggleTrend(metric)"
+              >
+                走势图
+              </el-checkbox>
+              <div
+                v-if="selectedSet.has(metric.metricCode)"
+                class="order-buttons"
+              >
+                <el-button
+                  v-for="step in ([-1, 1] as const)"
+                  :key="step"
+                  size="small"
+                  :disabled="isReadOnly || draftMetricCodes.indexOf(metric.metricCode) + step < 0 || draftMetricCodes.indexOf(metric.metricCode) + step >= draftMetricCodes.length"
+                  @click="moveMetric(draftMetricCodes.indexOf(metric.metricCode), step)"
+                >
+                  {{ step < 0 ? '上移' : '下移' }}
+                </el-button>
+              </div>
+            </div>
+          </template>
         </div>
         <div
           v-if="trendLimitReached"
@@ -283,14 +250,18 @@ function handleCopy(): void {
 .modal-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; height: min(420px, 60vh); min-height: 0; overflow: hidden; }
 .template-list, .template-editor { min-height: 0; overflow-y: auto; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 4px; padding: 12px; }
 .pane-head, .editor-head, .action-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.metric-toolbar { margin-bottom: 8px; }
+.search-input { width: 100%; }
 .template-row { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 4px; cursor: pointer; font-size: 13px; }
 .template-row.active { background: #EFF6FF; color: #1D4ED8; }
 .scope-tag, .default-tag { font-size: 11px; color: var(--color-muted); white-space: nowrap; }
 .template-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-input { width: 240px; }
-.hint { font-size: 12px; color: #B45309; }
+.hint, .empty-hint { font-size: 12px; color: #B45309; }
 .editor-title { font-size: 13px; color: var(--color-muted); }
-.group-title { font-size: 13px; font-weight: 600; margin: 10px 0 6px; }
+.group-title { display: flex; align-items: center; gap: 6px; margin: 10px 0 6px; }
+.group-name { font-size: 13px; font-weight: 600; }
+.group-actions { margin-left: auto; display: flex; gap: 4px; }
 .metric-row { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
 .trend-check { margin-left: 8px; }
 .order-buttons { margin-left: auto; display: flex; gap: 4px; }

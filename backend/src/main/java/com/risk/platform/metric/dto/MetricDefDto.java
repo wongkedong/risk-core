@@ -14,6 +14,17 @@ public record MetricDefDto(
         String unit,
         Integer trendCapable,
         String description,
-        Integer sortOrder
+        Integer sortOrder,
+        String metricKind,
+        String sourceTable,
+        String sourceColumn,
+        String valueType
 ) {
+
+    public MetricDefDto(String metricCode, String metricName, String categoryCode, String categoryName,
+                        String sourceGroup, String formatType, Integer decimalPlaces, String unit,
+                        Integer trendCapable, String description, Integer sortOrder) {
+        this(metricCode, metricName, categoryCode, categoryName, sourceGroup, formatType, decimalPlaces,
+                unit, trendCapable, description, sortOrder, "DIRECT_COLUMN", "", "", "DECIMAL");
+    }
 }

@@ -15,6 +15,8 @@ import com.risk.arch.fixtures.platform.BadPlatformDep;
 import com.risk.arch.fixtures.platform.PlatformMarker;
 import com.risk.arch.fixtures.platform.auth.AuthUsesCk;
 import com.risk.arch.fixtures.platform.auth.service.PortfolioAccessPolicy;
+import com.risk.arch.fixtures.platform.config.BadJdbcTemplateUser;
+import com.risk.arch.fixtures.platform.metric.projector.CkMetricProjector;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
@@ -127,6 +129,20 @@ class ArchitectureGuardSelfTest {
     void arch05_allowsServiceDependingOnPortfolioAccessPolicy() {
         JavaClasses classes = importFixture(GoodOverviewService.class, PortfolioAccessPolicy.class);
         assertDoesNotThrow(() -> ArchitectureRules.arch05(FIXTURE_ROOT).check(classes));
+    }
+
+    @Test
+    void arch08_blocksNonWhitelistedJdbcTemplateDependency() {
+        JavaClasses classes = importFixture(BadJdbcTemplateUser.class);
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> ArchitectureRules.arch08(FIXTURE_ROOT).check(classes));
+        assertContains(error, BadJdbcTemplateUser.class.getName());
+    }
+
+    @Test
+    void arch08_allowsWhitelistedCkMetricProjector() {
+        JavaClasses classes = importFixture(CkMetricProjector.class);
+        assertDoesNotThrow(() -> ArchitectureRules.arch08(FIXTURE_ROOT).check(classes));
     }
 
     private static void assertContains(AssertionError error, String expected) {
