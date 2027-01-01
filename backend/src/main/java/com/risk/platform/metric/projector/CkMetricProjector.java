@@ -3,7 +3,6 @@ package com.risk.platform.metric.projector;
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
 import com.risk.platform.metric.dto.MetricDefDto;
-import com.risk.platform.metric.dto.MetricValueItem;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.RowMapper;
@@ -11,15 +10,9 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 
 /**
  * 层级 2 唯一受 ARCH-08 放行的 ClickHouse 只读列投影执行器。
@@ -27,8 +20,6 @@ import java.util.Set;
  */
 @Component
 public class CkMetricProjector {
-
-    private static final Set<String> VALUE_TYPES = Set.of("DECIMAL", "TEXT", "DATE");
 
     private final NamedParameterJdbcTemplate ckJdbcTemplate;
     private final CkColumnValidator columnValidator;
@@ -69,9 +60,7 @@ public class CkMetricProjector {
         RegisteredCkTable anchor = requireDailyTable(table);
         validatePortIds(portIds);
         validateDates(startDate, endDate);
-        if (page < 1 || size < 1) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "分页参数非法");
-        }
+        validatePage(page, size);
         String sql = "SELECT PORT_ID, VALID_DATE FROM " + anchor.tableName()
                 + " WHERE PORT_ID IN (:portIds) AND VALID_DATE BETWEEN :startDate AND :endDate"
                 + " ORDER BY VALID_DATE DESC, PORT_ID ASC LIMIT :size OFFSET :offset";
@@ -82,7 +71,8 @@ public class CkMetricProjector {
                 .addValue("size", size)
                 .addValue("offset", (long) (page - 1) * size);
         return ckJdbcTemplate.query(sql, params,
-                (rs, rowNum) -> new ProjectedKey(rs.getString("PORT_ID"), readDate(rs, "VALID_DATE")));
+                (rs, rowNum) -> new ProjectedKey(rs.getString("PORT_ID"),
+                        CkHoldingProjectorHelper.readDate(rs, "VALID_DATE")));
     }
 
     /** 按当前页命中的 portIds 与日期边界批量点查，仅 SELECT 键列与勾选物理列。 */
@@ -94,7 +84,8 @@ public class CkMetricProjector {
         if (metricDefs == null || metricDefs.isEmpty()) {
             return List.of();
         }
-        List<String> columns = validateDefsAndCollectColumns(target, metricDefs);
+        List<String> columns = CkHoldingProjectorHelper.validateDefsAndCollectColumns(
+                target, metricDefs, columnValidator);
         return project(target, metricDefs, columns, portIds, minDate, maxDate, "minDate", "maxDate", "");
     }
 
@@ -107,9 +98,76 @@ public class CkMetricProjector {
         if (metricDefs == null || metricDefs.isEmpty()) {
             return List.of();
         }
-        List<String> columns = validateDefsAndCollectColumns(target, metricDefs);
+        List<String> columns = CkHoldingProjectorHelper.validateDefsAndCollectColumns(
+                target, metricDefs, columnValidator);
         return project(target, metricDefs, columns, portIds, startDate, endDate,
                 "startDate", "endDate", " ORDER BY VALID_DATE ASC, PORT_ID ASC");
+    }
+
+    /** 持仓事实表总数统计：四态穿透 + _sign = 1 过滤。 */
+    public long countHoldingRows(Collection<String> portIds, Collection<String> penTypes,
+                                 LocalDate startDate, LocalDate endDate) {
+        validatePortIds(portIds);
+        validatePenTypes(penTypes);
+        validateDates(startDate, endDate);
+        String sql = CkHoldingProjectorHelper.buildHoldingCountSql(
+                RegisteredCkTable.VW_TAG_VAL_PT_DETAIL.tableName());
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("portIds", portIds)
+                .addValue("penTypes", penTypes)
+                .addValue("startDate", startDate)
+                .addValue("endDate", endDate);
+        Long count = ckJdbcTemplate.queryForObject(sql, params, Long.class);
+        return count == null ? 0L : count;
+    }
+
+    /** 持仓事实分页投影：按确定性排序键防止翻页漂移，仅裁剪勾选物理列。 */
+    public List<HoldingProjectedRow> projectHoldingPage(List<MetricDefDto> metricDefs,
+                                                        Collection<String> portIds,
+                                                        Collection<String> penTypes,
+                                                        LocalDate startDate, LocalDate endDate,
+                                                        int page, int size) {
+        validatePortIds(portIds);
+        validatePenTypes(penTypes);
+        validateDates(startDate, endDate);
+        validatePage(page, size);
+        List<MetricDefDto> defs = metricDefs == null ? List.of() : metricDefs;
+        List<String> columns = CkHoldingProjectorHelper.validateDefsAndCollectColumns(
+                RegisteredCkTable.VW_TAG_VAL_PT_DETAIL, defs, columnValidator);
+        String sql = CkHoldingProjectorHelper.buildHoldingPageSql(
+                RegisteredCkTable.VW_TAG_VAL_PT_DETAIL.tableName(), columns);
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("portIds", portIds)
+                .addValue("penTypes", penTypes)
+                .addValue("startDate", startDate)
+                .addValue("endDate", endDate)
+                .addValue("size", size)
+                .addValue("offset", (long) (page - 1) * size);
+        RowMapper<HoldingProjectedRow> rowMapper =
+                (rs, rowNum) -> CkHoldingProjectorHelper.mapHoldingRow(rs, defs);
+        return ckJdbcTemplate.query(sql, params, rowMapper);
+    }
+
+    /** 证券拉链维表批量投影：按日期区间与 _sign = 1 取候选拉链行，由上层按日精确匹配。 */
+    public List<AssetZipperRow> projectAssetZipper(List<MetricDefDto> metricDefs,
+                                                   Collection<String> secIds,
+                                                   LocalDate minDate, LocalDate maxDate) {
+        validateSecIds(secIds);
+        validateDates(minDate, maxDate);
+        if (metricDefs == null || metricDefs.isEmpty()) {
+            return List.of();
+        }
+        List<String> columns = CkHoldingProjectorHelper.validateDefsAndCollectColumns(
+                RegisteredCkTable.DWD_AST_INFO, metricDefs, columnValidator);
+        String sql = CkHoldingProjectorHelper.buildAssetZipperSql(
+                RegisteredCkTable.DWD_AST_INFO.tableName(), columns);
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("secIds", secIds)
+                .addValue("minDate", minDate)
+                .addValue("maxDate", maxDate);
+        RowMapper<AssetZipperRow> rowMapper =
+                (rs, rowNum) -> CkHoldingProjectorHelper.mapAssetZipperRow(rs, metricDefs);
+        return ckJdbcTemplate.query(sql, params, rowMapper);
     }
 
     private List<ProjectedRow> project(RegisteredCkTable table, List<MetricDefDto> metricDefs,
@@ -124,45 +182,11 @@ public class CkMetricProjector {
                 .addValue("portIds", portIds)
                 .addValue(startParam, startDate)
                 .addValue(endParam, endDate);
-        RowMapper<ProjectedRow> rowMapper = (rs, rowNum) -> mapRow(rs, metricDefs);
+        RowMapper<ProjectedRow> rowMapper = (rs, rowNum) -> new ProjectedRow(
+                rs.getString("PORT_ID"),
+                CkHoldingProjectorHelper.readDate(rs, "VALID_DATE"),
+                CkHoldingProjectorHelper.mapItems(rs, metricDefs));
         return ckJdbcTemplate.query(sql, params, rowMapper);
-    }
-
-    private ProjectedRow mapRow(ResultSet rs, List<MetricDefDto> metricDefs) throws SQLException {
-        List<MetricValueItem> items = new ArrayList<>(metricDefs.size());
-        for (MetricDefDto def : metricDefs) {
-            String column = def.sourceColumn();
-            String valueType = normalizeValueType(def.valueType());
-            if ("DECIMAL".equals(valueType)) {
-                items.add(new MetricValueItem(def.metricCode(), rs.getBigDecimal(column), null));
-            } else if ("DATE".equals(valueType)) {
-                items.add(new MetricValueItem(def.metricCode(), null, formatDate(readDate(rs, column))));
-            } else {
-                items.add(new MetricValueItem(def.metricCode(), null, rs.getString(column)));
-            }
-        }
-        return new ProjectedRow(rs.getString("PORT_ID"), readDate(rs, "VALID_DATE"), List.copyOf(items));
-    }
-
-    private List<String> validateDefsAndCollectColumns(RegisteredCkTable table, List<MetricDefDto> defs) {
-        LinkedHashSet<String> columns = new LinkedHashSet<>();
-        for (MetricDefDto def : defs) {
-            if (def == null || def.metricCode() == null || def.metricCode().isBlank()) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "指标定义不能为空");
-            }
-            if (def.sourceTable() != null && !def.sourceTable().isBlank()
-                    && !table.tableName().equals(def.sourceTable().trim())) {
-                throw new BizException(ErrorCode.BAD_REQUEST,
-                        "指标来源表不属于当前投影表: " + def.metricCode());
-            }
-            columnValidator.assertSafeColumn(def.sourceColumn());
-            if (!VALUE_TYPES.contains(normalizeValueType(def.valueType()))) {
-                throw new BizException(ErrorCode.BAD_REQUEST,
-                        "不支持的 value_type: " + def.valueType());
-            }
-            columns.add(def.sourceColumn());
-        }
-        return List.copyOf(columns);
     }
 
     private RegisteredCkTable requireDailyTable(RegisteredCkTable table) {
@@ -173,12 +197,24 @@ public class CkMetricProjector {
     }
 
     private void validatePortIds(Collection<String> portIds) {
-        if (portIds == null || portIds.isEmpty()) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "portIds 不能为空");
+        validateKeys(portIds, "portIds");
+    }
+
+    private void validatePenTypes(Collection<String> penTypes) {
+        validateKeys(penTypes, "penTypes");
+    }
+
+    private void validateSecIds(Collection<String> secIds) {
+        validateKeys(secIds, "secIds");
+    }
+
+    private void validateKeys(Collection<String> keys, String name) {
+        if (keys == null || keys.isEmpty()) {
+            throw new BizException(ErrorCode.BAD_REQUEST, name + " 不能为空");
         }
-        for (String portId : portIds) {
-            if (portId == null || portId.isBlank()) {
-                throw new BizException(ErrorCode.BAD_REQUEST, "portIds 不能包含空值");
+        for (String key : keys) {
+            if (key == null || key.isBlank()) {
+                throw new BizException(ErrorCode.BAD_REQUEST, name + " 不能包含空值");
             }
         }
     }
@@ -189,17 +225,9 @@ public class CkMetricProjector {
         }
     }
 
-    private static String normalizeValueType(String valueType) {
-        return valueType == null || valueType.isBlank()
-                ? "DECIMAL" : valueType.trim().toUpperCase(Locale.ROOT);
-    }
-
-    private static LocalDate readDate(ResultSet rs, String column) throws SQLException {
-        java.sql.Date date = rs.getDate(column);
-        return date == null ? null : date.toLocalDate();
-    }
-
-    private static String formatDate(LocalDate date) {
-        return date == null ? null : date.toString();
+    private void validatePage(int page, int size) {
+        if (page < 1 || size < 1) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "分页参数非法");
+        }
     }
 }

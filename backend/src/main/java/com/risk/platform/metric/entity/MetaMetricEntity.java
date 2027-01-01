@@ -14,6 +14,7 @@ public class MetaMetricEntity {
     private String sourceTable;
     private String sourceColumn;
     private String valueType;
+    private String entityGrain;
     private String formatType;
     private Integer decimalPlaces;
     private String unit;
@@ -95,6 +96,14 @@ public class MetaMetricEntity {
 
     public void setValueType(String valueType) {
         this.valueType = valueType;
+    }
+
+    public String getEntityGrain() {
+        return entityGrain;
+    }
+
+    public void setEntityGrain(String entityGrain) {
+        this.entityGrain = entityGrain;
     }
 
     public String getFormatType() {

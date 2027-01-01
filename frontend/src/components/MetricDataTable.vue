@@ -10,24 +10,28 @@ interface MetricValueCell {
   textValue: string | null;
 }
 
-interface OverviewMetricRow {
+interface MetricTableRow {
   portId: string;
   portName: string | null;
   bizDate: string | null;
+  secId?: string | null;
+  secName?: string | null;
   items: MetricValueCell[];
 }
 
 const props = withDefaults(defineProps<{
   catalog: MetricDefDto[];
   selectedCodes: string[];
-  rows: OverviewMetricRow[];
+  rows: MetricTableRow[];
   total: number;
   page: number;
   size: number;
   showDateColumn?: boolean;
+  showSecColumn?: boolean;
   loading?: boolean;
 }>(), {
   showDateColumn: true,
+  showSecColumn: false,
   loading: false,
 });
 
@@ -56,7 +60,7 @@ function isNumeric(def: MetricDefDto): boolean {
   return NUMERIC_FORMATS.has(def.formatType);
 }
 
-function cellText(row: OverviewMetricRow, def: MetricDefDto): string {
+function cellText(row: MetricTableRow, def: MetricDefDto): string {
   const item = row.items?.find((entry) => entry.metricCode === def.metricCode);
   return formatMetricValue(
     item?.numericValue ?? null,
@@ -119,6 +123,20 @@ function handleSizeChange(nextSize: number): void {
       >
         <template #default="scope">
           <span class="tabular-nums">{{ formatDate(scope.row.bizDate) }}</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-if="showSecColumn"
+        label="证券名称"
+        fixed="left"
+        min-width="180"
+      >
+        <template #default="scope">
+          <div class="port-cell">
+            <span class="port-name">{{ scope.row.secName || scope.row.secId || '--' }}</span>
+            <span class="port-id">{{ scope.row.secId || '' }}</span>
+          </div>
         </template>
       </el-table-column>
 

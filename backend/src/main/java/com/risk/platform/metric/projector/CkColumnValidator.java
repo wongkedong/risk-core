@@ -120,8 +120,15 @@ public class CkColumnValidator {
         if (!"DIRECT_COLUMN".equals(metricKind)) {
             return false;
         }
+        String grain = normalizeGrain(metric.getEntityGrain());
+        if (!RegisteredCkTable.isValidGrain(grain)) {
+            return false;
+        }
         Optional<RegisteredCkTable> table = RegisteredCkTable.findByTableName(metric.getSourceTable());
         if (table.isEmpty() || !isSafeColumn(metric.getSourceColumn())) {
+            return false;
+        }
+        if (!table.get().entityGrain().equals(grain)) {
             return false;
         }
         String valueType = isBlank(metric.getValueType()) ? "DECIMAL" : metric.getValueType();
@@ -159,5 +166,9 @@ public class CkColumnValidator {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private static String normalizeGrain(String grain) {
+        return isBlank(grain) ? "PORTFOLIO" : grain.trim().toUpperCase(Locale.ROOT);
     }
 }

@@ -17,6 +17,8 @@ public class HoldingItemDto {
     private BigDecimal holdingAmount;
     private BigDecimal fullPrice;
     private BigDecimal fullMv;
+    private BigDecimal fullCost;
+    private BigDecimal gainloss;
     private BigDecimal netCost;
     private BigDecimal totalGl;
     private BigDecimal urGl;
@@ -93,6 +95,22 @@ public class HoldingItemDto {
 
     public void setFullMv(BigDecimal fullMv) {
         this.fullMv = fullMv;
+    }
+
+    public BigDecimal getFullCost() {
+        return fullCost;
+    }
+
+    public void setFullCost(BigDecimal fullCost) {
+        this.fullCost = fullCost;
+    }
+
+    public BigDecimal getGainloss() {
+        return gainloss;
+    }
+
+    public void setGainloss(BigDecimal gainloss) {
+        this.gainloss = gainloss;
     }
 
     public BigDecimal getNetCost() {

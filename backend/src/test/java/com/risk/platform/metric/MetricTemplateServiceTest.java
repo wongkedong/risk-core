@@ -215,6 +215,35 @@ class MetricTemplateServiceTest {
     }
 
     @Test
+    void holdingTemplateRejectsPortfolioGrainAndAcceptsHoldingGrain() {
+        when(metadataMapper.findEnabledByModule("holding")).thenReturn(List.of(
+                grainMetric("nav", "dwd_val_summary", "NAV", "DECIMAL", "PORTFOLIO"),
+                grainMetric("full_mv", "vw_tag_val_pt_detail", "FULL_MV", "DECIMAL", "HOLDING")));
+
+        SaveMetricTemplateRequest bad = holdingRequest(List.of("nav"));
+        BizException ex = assertThrows(BizException.class, () -> service.createTemplate(bad));
+        assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
+
+        MetricTemplateDto created = service.createTemplate(holdingRequest(List.of("full_mv")));
+        assertEquals("holding", created.moduleKey());
+        assertEquals(List.of("full_mv"), created.metricCodes());
+    }
+
+    @Test
+    void refreshCatalogFlagsGrainMismatchWithSourceTable() {
+        MetaMetricEntity valid = grainMetric("nav", "dwd_val_summary", "NAV", "DECIMAL", "PORTFOLIO");
+        MetaMetricEntity mismatch = grainMetric("full_mv", "dwd_val_summary", "FULL_MV",
+                "DECIMAL", "HOLDING");
+        when(metadataMapper.findAllEnabled()).thenReturn(List.of(valid, mismatch));
+
+        var result = service.refreshCatalog();
+
+        assertEquals(2, result.totalMetrics());
+        assertEquals(1, result.validCount());
+        assertEquals(List.of("full_mv"), result.invalidMetricCodes());
+    }
+
+    @Test
     void controllerMapsValidationAndPermissionErrorsToHttpCodes() throws Exception {
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MetricPlatformController(service))
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -247,6 +276,38 @@ class MetricTemplateServiceTest {
         req.setMetricCodes(metricCodes);
         req.setTrendMetricCodes(trendCodes);
         return req;
+    }
+
+    private static SaveMetricTemplateRequest holdingRequest(List<String> metricCodes) {
+        SaveMetricTemplateRequest req = new SaveMetricTemplateRequest();
+        req.setModuleKey("holding");
+        req.setTemplateName("持仓自定义模板");
+        req.setMetricCodes(metricCodes);
+        req.setTrendMetricCodes(List.of());
+        return req;
+    }
+
+    private static MetaMetricEntity grainMetric(String code, String table, String column,
+                                                String valueType, String entityGrain) {
+        MetaMetricEntity e = new MetaMetricEntity();
+        e.setMetricCode(code);
+        e.setMetricName(code);
+        e.setCategoryCode("CAT");
+        e.setCategoryName("CAT");
+        e.setSourceGroup("GROUP");
+        e.setMetricKind("DIRECT_COLUMN");
+        e.setSourceTable(table);
+        e.setSourceColumn(column);
+        e.setValueType(valueType);
+        e.setEntityGrain(entityGrain);
+        e.setFormatType("AMOUNT");
+        e.setDecimalPlaces(2);
+        e.setUnit("");
+        e.setTrendCapable(0);
+        e.setStatus(1);
+        e.setEnabled(1);
+        e.setSortOrder(1);
+        return e;
     }
 
     private static CopyMetricTemplateRequest copyRequest(String templateName) {

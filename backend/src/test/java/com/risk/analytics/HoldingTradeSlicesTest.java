@@ -1,7 +1,12 @@
 package com.risk.analytics;
 
 import com.risk.analytics.holding.controller.HoldingController;
+import com.risk.analytics.holding.dto.FullAssetMetricRow;
+import com.risk.analytics.holding.dto.HoldingAllocationDto;
+import com.risk.analytics.holding.dto.HoldingDetailRowDto;
 import com.risk.analytics.holding.dto.HoldingItemDto;
+import com.risk.analytics.holding.dto.HoldingNetAssetDto;
+import com.risk.analytics.holding.dto.PenetrationMode;
 import com.risk.analytics.holding.mapper.ck.HoldingCkMapper;
 import com.risk.analytics.holding.service.HoldingService;
 import com.risk.analytics.trade.controller.TradeController;
@@ -13,9 +18,17 @@ import com.risk.common.ErrorCode;
 import com.risk.common.PageResult;
 import com.risk.platform.auth.service.PortfolioAccessPolicy;
 import com.risk.platform.config.GlobalExceptionHandler;
+import com.risk.platform.meta.dto.PortfolioItemDto;
+import com.risk.platform.meta.service.MetaService;
+import com.risk.platform.metric.dto.MetricDefDto;
+import com.risk.platform.metric.dto.MetricValueItem;
+import com.risk.platform.metric.dto.ResolvedTemplate;
+import com.risk.platform.metric.projector.AssetZipperRow;
+import com.risk.platform.metric.projector.CkMetricProjector;
+import com.risk.platform.metric.projector.HoldingProjectedRow;
+import com.risk.platform.metric.service.MetricTemplateService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InOrder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -24,10 +37,15 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.inOrder;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,12 +54,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * holding / trade 垂直切片回归单测（从 AnalyticsSlicesTest 拆分以保持单文件 300 行以内）。
+ * holding（资产配置 / 全量资产）与 trade 垂直切片单测（全离线）。
  */
 class HoldingTradeSlicesTest {
 
+    private static final LocalDate D = LocalDate.of(2026, 1, 15);
+    private static final LocalDate START = LocalDate.of(2026, 1, 1);
+    private static final LocalDate END = LocalDate.of(2026, 1, 31);
+
     private PortfolioAccessPolicy accessPolicy;
     private HoldingCkMapper holdingMapper;
+    private CkMetricProjector projector;
+    private MetricTemplateService metricTemplateService;
+    private MetaService metaService;
     private TradeCkMapper tradeMapper;
     private HoldingService holdingService;
     private TradeService tradeService;
@@ -50,42 +75,183 @@ class HoldingTradeSlicesTest {
     void setUp() {
         accessPolicy = mock(PortfolioAccessPolicy.class);
         holdingMapper = mock(HoldingCkMapper.class);
+        projector = mock(CkMetricProjector.class);
+        metricTemplateService = mock(MetricTemplateService.class);
+        metaService = mock(MetaService.class);
         tradeMapper = mock(TradeCkMapper.class);
-        holdingService = new HoldingService(holdingMapper, accessPolicy);
+        holdingService = new HoldingService(holdingMapper, projector, accessPolicy,
+                metricTemplateService, metaService);
         tradeService = new TradeService(tradeMapper, accessPolicy);
+        when(metaService.listPortfolios(null)).thenReturn(List.of(
+                portfolio("P1", "稳健一号"), portfolio("P2", "成长二号")));
     }
 
     @Test
-    void holdingPenetrateTypesChecksAccessBeforeQuery() {
-        LocalDate date = LocalDate.of(2026, 12, 31);
-        when(holdingMapper.findPenetrateTypes("P1", date)).thenReturn(List.of("PENETRATE_A", "PENETRATE_B"));
+    void holdingPermissionGuardRunsBeforeAnyQuery() {
+        doThrow(new BizException(ErrorCode.FORBIDDEN, "无权访问目标组合"))
+                .when(accessPolicy).assertCanAccessAll(List.of("P-DENIED"));
 
-        List<String> types = holdingService.getPenetrateTypes("P1", date);
-
-        assertEquals(List.of("PENETRATE_A", "PENETRATE_B"), types);
-        InOrder order = inOrder(accessPolicy, holdingMapper);
-        order.verify(accessPolicy).assertReadable("P1");
-        order.verify(holdingMapper).findPenetrateTypes("P1", date);
+        assertError(ErrorCode.FORBIDDEN,
+                () -> holdingService.getAllocation(List.of("P-DENIED"), D, "DIRECT", "SEC_TYPE"));
+        assertError(ErrorCode.FORBIDDEN,
+                () -> holdingService.getAllocationDetails(List.of("P-DENIED"), D,
+                        "DIRECT", "SEC_TYPE", null, 1, 20));
+        assertError(ErrorCode.FORBIDDEN,
+                () -> holdingService.getFullAssets(List.of("P-DENIED"), START, END,
+                        "DIRECT", 1L, 1, 20));
+        verifyNoInteractions(holdingMapper, projector, metricTemplateService, metaService);
     }
 
     @Test
-    void holdingDetailSupportsOptionalPenetrateType() {
-        LocalDate date = LocalDate.of(2026, 12, 31);
-        when(holdingMapper.findHoldings("P1", date, null)).thenReturn(List.of(holding("S1")));
-        when(holdingMapper.findHoldings("P1", date, "DIRECT")).thenReturn(List.of(holding("S2")));
+    void holdingAllocationGroupsByHoldingColumnWithoutAssetQuery() {
+        when(holdingMapper.findHoldings(List.of("P1", "P2"), D, PenetrationMode.DIRECT.penetrateTypes()))
+                .thenReturn(List.of(
+                        holding("P1", "S1", "交易性", new BigDecimal("60")),
+                        holding("P2", "S2", "  ", new BigDecimal("40"))));
 
-        assertEquals("S1", holdingService.getHoldings("P1", date, null).get(0).getSecId());
-        assertEquals("S2", holdingService.getHoldings("P1", date, " DIRECT ").get(0).getSecId());
-        verify(holdingMapper).findHoldings("P1", date, null);
-        verify(holdingMapper).findHoldings("P1", date, "DIRECT");
+        HoldingAllocationDto dto = holdingService.getAllocation(
+                List.of("P1", "P2"), D, "DIRECT", "ACCOUNT_CLASS_TYPE");
+
+        assertEquals(new BigDecimal("100"), dto.totalFullMv());
+        assertEquals("DIRECT", dto.penetrationMode());
+        assertEquals("ACCOUNT_CLASS_TYPE", dto.dimension());
+        assertEquals(2, dto.slices().size());
+        assertEquals("交易性", dto.slices().get(0).category());
+        assertEquals(new BigDecimal("0.600000"), dto.slices().get(0).mvRatio());
+        assertEquals("未分类", dto.slices().get(1).category());
+        assertEquals(new BigDecimal("0.400000"), dto.slices().get(1).mvRatio());
+        verifyNoInteractions(projector);
     }
 
     @Test
-    void holdingRejectsNullBizDate() {
-        BizException ex = assertThrows(BizException.class,
-                () -> holdingService.getHoldings("P1", null, null));
-        assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
-        verifyNoInteractions(holdingMapper);
+    void holdingAllocationResolvesAssetDimensionByZipper() {
+        when(holdingMapper.findHoldings(List.of("P1"), D, PenetrationMode.SELF_ONLY.penetrateTypes()))
+                .thenReturn(List.of(holding("P1", "S1", "交易性", new BigDecimal("100"))));
+        when(projector.projectAssetZipper(anyList(), eq(List.of("S1")), eq(D), eq(D)))
+                .thenReturn(List.of(new AssetZipperRow("S1", D.minusDays(5), D.plusDays(5),
+                        List.of(new MetricValueItem("SEC_TYPE", null, "利率债")))));
+
+        HoldingAllocationDto dto = holdingService.getAllocation(
+                List.of("P1"), D, "SELF_ONLY", "SEC_TYPE");
+
+        assertEquals(1, dto.slices().size());
+        assertEquals("利率债", dto.slices().get(0).category());
+        assertEquals(new BigDecimal("1.000000"), dto.slices().get(0).mvRatio());
+        verify(projector).projectAssetZipper(anyList(), eq(List.of("S1")), eq(D), eq(D));
+    }
+
+    @Test
+    void holdingAllocationDetailsFilterCategoryAndComputeRatios() {
+        when(holdingMapper.findHoldings(List.of("P1"), D, PenetrationMode.DIRECT.penetrateTypes()))
+                .thenReturn(List.of(
+                        holding("P1", "S1", "交易性", new BigDecimal("100")),
+                        holding("P1", "S2", "债权投资", new BigDecimal("300"))));
+        when(holdingMapper.findNetAssets(List.of("P1"), D))
+                .thenReturn(List.of(netAsset("P1", new BigDecimal("1000"))));
+
+        PageResult<HoldingDetailRowDto> page = holdingService.getAllocationDetails(
+                List.of("P1"), D, "DIRECT", "ACCOUNT_CLASS_TYPE", "交易性", 1, 10);
+
+        assertEquals(1L, page.getTotal());
+        HoldingDetailRowDto row = page.getItems().get(0);
+        assertEquals("P1", row.portId());
+        assertEquals("稳健一号", row.portName());
+        assertEquals("S1", row.secId());
+        assertEquals("交易性", row.category());
+        assertEquals(new BigDecimal("0.250000"), row.mvRatio());
+        assertEquals(new BigDecimal("0.100000"), row.navRatio());
+    }
+
+    @Test
+    void holdingAllocationDetailsReturnsNullNavRatioWhenNetAssetMissing() {
+        when(holdingMapper.findHoldings(List.of("P1"), D, PenetrationMode.DIRECT.penetrateTypes()))
+                .thenReturn(List.of(holding("P1", "S1", "交易性", new BigDecimal("100"))));
+        when(holdingMapper.findNetAssets(List.of("P1"), D)).thenReturn(List.of());
+
+        PageResult<HoldingDetailRowDto> page = holdingService.getAllocationDetails(
+                List.of("P1"), D, "DIRECT", "ACCOUNT_CLASS_TYPE", null, 1, 10);
+
+        assertEquals(1L, page.getTotal());
+        assertNull(page.getItems().get(0).navRatio());
+        assertEquals(new BigDecimal("1.000000"), page.getItems().get(0).mvRatio());
+    }
+
+    @Test
+    void holdingFullAssetsHoldingOnlyTemplateNeverQueriesAssetZipper() {
+        MetricDefDto fullMv = def("full_mv", "vw_tag_val_pt_detail", "FULL_MV", "DECIMAL", "HOLDING");
+        when(metricTemplateService.resolveTemplate("holding", 10L))
+                .thenReturn(tpl(10L, List.of(fullMv)));
+        when(projector.countHoldingRows(List.of("P1"), PenetrationMode.DIRECT.penetrateTypes(), START, END))
+                .thenReturn(1L);
+        when(projector.projectHoldingPage(List.of(fullMv), List.of("P1"),
+                PenetrationMode.DIRECT.penetrateTypes(), START, END, 1, 20))
+                .thenReturn(List.of(new HoldingProjectedRow("P1", D, "S1", "国债", "计划A",
+                        "交易性", "00", List.of(new MetricValueItem("full_mv", new BigDecimal("500"), null)))));
+
+        PageResult<FullAssetMetricRow> page = holdingService.getFullAssets(
+                List.of("P1"), START, END, "DIRECT", 10L, 1, 20);
+
+        assertEquals(1L, page.getTotal());
+        FullAssetMetricRow row = page.getItems().get(0);
+        assertEquals("稳健一号", row.portName());
+        assertEquals("S1", row.secId());
+        assertEquals(1, row.items().size());
+        assertEquals(new BigDecimal("500"), row.items().get(0).numericValue());
+        verify(projector, never()).projectAssetZipper(anyList(), anyList(), any(LocalDate.class),
+                any(LocalDate.class));
+    }
+
+    @Test
+    void holdingFullAssetsMergesAssetZipperByDay() {
+        MetricDefDto fullMv = def("full_mv", "vw_tag_val_pt_detail", "FULL_MV", "DECIMAL", "HOLDING");
+        MetricDefDto secType = def("sec_type", "dwd_ast_info", "SEC_TYPE", "TEXT", "ASSET");
+        when(metricTemplateService.resolveTemplate("holding", 11L))
+                .thenReturn(tpl(11L, List.of(fullMv, secType)));
+        LocalDate nextDay = D.plusDays(1);
+        when(projector.countHoldingRows(List.of("P1"), PenetrationMode.DIRECT.penetrateTypes(), START, END))
+                .thenReturn(2L);
+        when(projector.projectHoldingPage(List.of(fullMv), List.of("P1"),
+                PenetrationMode.DIRECT.penetrateTypes(), START, END, 1, 20))
+                .thenReturn(List.of(
+                        new HoldingProjectedRow("P1", D, "S1", "国债", "计划A", "交易性", "00",
+                                List.of(new MetricValueItem("full_mv", new BigDecimal("500"), null))),
+                        new HoldingProjectedRow("P1", nextDay, "S1", "国债", "计划A", "交易性", "00",
+                                List.of(new MetricValueItem("full_mv", new BigDecimal("600"), null)))));
+        when(projector.projectAssetZipper(List.of(secType), List.of("S1"), D, nextDay))
+                .thenReturn(List.of(
+                        new AssetZipperRow("S1", D, D,
+                                List.of(new MetricValueItem("sec_type", null, "债券"))),
+                        new AssetZipperRow("S1", nextDay, END,
+                                List.of(new MetricValueItem("sec_type", null, "基金")))));
+
+        PageResult<FullAssetMetricRow> page = holdingService.getFullAssets(
+                List.of("P1"), START, END, "DIRECT", 11L, 1, 20);
+
+        assertEquals(2L, page.getTotal());
+        assertEquals("债券", page.getItems().get(0).items().get(1).textValue());
+        assertEquals("基金", page.getItems().get(1).items().get(1).textValue());
+        assertEquals("sec_type", page.getItems().get(1).items().get(1).metricCode());
+    }
+
+    @Test
+    void holdingFullAssetsRejectsOversizedRangeAndInvalidPaging() {
+        LocalDate tooFar = LocalDate.of(2027, 1, 3);
+        assertError(ErrorCode.BAD_REQUEST,
+                () -> holdingService.getFullAssets(List.of("P1"), START, tooFar,
+                        "DIRECT", null, 1, 20));
+        assertError(ErrorCode.BAD_REQUEST,
+                () -> holdingService.getFullAssets(List.of("P1"), END, START,
+                        "DIRECT", null, 1, 20));
+        assertError(ErrorCode.BAD_REQUEST,
+                () -> holdingService.getFullAssets(List.of("P1"), START, END,
+                        "DIRECT", null, 0, 20));
+        assertError(ErrorCode.BAD_REQUEST,
+                () -> holdingService.getFullAssets(List.of("P1"), START, END,
+                        "DIRECT", null, 1, 201));
+        assertError(ErrorCode.BAD_REQUEST,
+                () -> holdingService.getAllocationDetails(List.of("P1"), D,
+                        "DIRECT", "SEC_TYPE", null, 1, 201));
+        verifyNoInteractions(holdingMapper, projector, metricTemplateService);
     }
 
     @Test
@@ -133,23 +299,30 @@ class HoldingTradeSlicesTest {
     }
 
     @Test
-    void controllersExposeHoldingAndTradeRoutes() throws Exception {
-        LocalDate date = LocalDate.of(2026, 12, 31);
-        LocalDate start = LocalDate.of(2026, 1, 1);
-        LocalDate end = LocalDate.of(2026, 1, 31);
-        when(holdingMapper.findPenetrateTypes("P1", date)).thenReturn(List.of("PENETRATE_A"));
-        when(tradeMapper.countTrades("P1", start, end)).thenReturn(1L);
-        when(tradeMapper.findTrades("P1", start, end, 20, 0L)).thenReturn(List.of(trade("T1")));
+    void controllersExposeHoldingAllocationAndTradeRoutes() throws Exception {
+        when(holdingMapper.findHoldings(List.of("P1"), D, PenetrationMode.DIRECT.penetrateTypes()))
+                .thenReturn(List.of(holding("P1", "S1", "交易性", new BigDecimal("100"))));
+        when(holdingMapper.findNetAssets(List.of("P1"), D)).thenReturn(List.of());
+        when(tradeMapper.countTrades("P1", START, END)).thenReturn(1L);
+        when(tradeMapper.findTrades("P1", START, END, 20, 0L)).thenReturn(List.of(trade("T1")));
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
                         new HoldingController(holdingService), new TradeController(tradeService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 
-        mockMvc.perform(get("/api/analytics/holdings/penetrate-types")
-                        .param("portId", "P1").param("bizDate", "2026-12-31"))
+        mockMvc.perform(get("/api/analytics/holding/allocation")
+                        .param("portIds", "P1").param("bizDate", "2026-01-15")
+                        .param("penetrationMode", "DIRECT").param("dimension", "ACCOUNT_CLASS_TYPE"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0]").value("PENETRATE_A"));
+                .andExpect(jsonPath("$.data.totalFullMv").value(100))
+                .andExpect(jsonPath("$.data.slices[0].category").value("交易性"));
+        mockMvc.perform(get("/api/analytics/holding/allocation/details")
+                        .param("portIds", "P1").param("bizDate", "2026-01-15")
+                        .param("dimension", "ACCOUNT_CLASS_TYPE").param("category", "交易性"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].secId").value("S1"))
+                .andExpect(jsonPath("$.data.items[0].mvRatio").value(1.0));
         mockMvc.perform(get("/api/analytics/trades")
                         .param("portId", "P1").param("startDate", "2026-01-01")
                         .param("endDate", "2026-01-31").param("page", "1").param("size", "20"))
@@ -159,15 +332,42 @@ class HoldingTradeSlicesTest {
     }
 
     private static void assertBadRequest(org.junit.jupiter.api.function.Executable executable) {
-        BizException ex = assertThrows(BizException.class, executable);
-        assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
+        assertError(ErrorCode.BAD_REQUEST, executable);
     }
 
-    private static HoldingItemDto holding(String secId) {
+    private static void assertError(ErrorCode expected, org.junit.jupiter.api.function.Executable executable) {
+        BizException ex = assertThrows(BizException.class, executable);
+        assertEquals(expected, ex.getErrorCode());
+    }
+
+    private static HoldingItemDto holding(String portId, String secId, String accountClassType,
+                                          BigDecimal fullMv) {
         HoldingItemDto item = new HoldingItemDto();
-        item.setPortId("P1");
+        item.setPortId(portId);
+        item.setValidDate(D);
         item.setSecId(secId);
-        item.setFullMv(new BigDecimal("1000.0000"));
+        item.setSecName("证券" + secId);
+        item.setPenetrateType("00");
+        item.setAccountClassType(accountClassType);
+        item.setHoldingAmount(BigDecimal.TEN);
+        item.setFullMv(fullMv);
+        item.setFullCost(fullMv);
+        item.setGainloss(BigDecimal.ZERO);
+        item.setCcy("CNY");
+        return item;
+    }
+
+    private static HoldingNetAssetDto netAsset(String portId, BigDecimal value) {
+        HoldingNetAssetDto dto = new HoldingNetAssetDto();
+        dto.setPortId(portId);
+        dto.setNetAsset(value);
+        return dto;
+    }
+
+    private static PortfolioItemDto portfolio(String portId, String portName) {
+        PortfolioItemDto item = new PortfolioItemDto();
+        item.setPortId(portId);
+        item.setPortName(portName);
         return item;
     }
 
@@ -177,5 +377,15 @@ class HoldingTradeSlicesTest {
         item.setPortId("P1");
         item.setLongAmount(new BigDecimal("500.0000"));
         return item;
+    }
+
+    private static MetricDefDto def(String code, String table, String column, String valueType,
+                                    String entityGrain) {
+        return new MetricDefDto(code, code, "CAT", "CAT", "GROUP", "PERCENT", 4, "",
+                0, "", 1, "DIRECT_COLUMN", table, column, valueType, entityGrain);
+    }
+
+    private static ResolvedTemplate tpl(Long id, List<MetricDefDto> defs) {
+        return new ResolvedTemplate(id, "测试模板", defs, List.of(), List.of("GROUP"));
     }
 }

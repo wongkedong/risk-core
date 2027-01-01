@@ -13,6 +13,7 @@
         <result property="sourceTable" column="source_table"/>
         <result property="sourceColumn" column="source_column"/>
         <result property="valueType" column="value_type"/>
+        <result property="entityGrain" column="entity_grain"/>
         <result property="formatType" column="format_type"/>
         <result property="decimalPlaces" column="decimal_places"/>
         <result property="unit" column="unit"/>
@@ -28,6 +29,7 @@
     <select id="findEnabledByModule" resultMap="metaMetricResultMap">
         SELECT m.metric_code, m.metric_name, m.category_code, m.category_name,
                m.source_group, m.metric_kind, m.source_table, m.source_column, m.value_type,
+               m.entity_grain,
                m.format_type, m.decimal_places, m.unit,
                m.trend_capable, m.description, m.status,
                mm.default_visible, mm.default_trend, mm.sort_order, mm.enabled
@@ -42,6 +44,7 @@
     <select id="findAllEnabled" resultMap="metaMetricResultMap">
         SELECT m.metric_code, m.metric_name, m.category_code, m.category_name,
                m.source_group, m.metric_kind, m.source_table, m.source_column, m.value_type,
+               m.entity_grain,
                m.format_type, m.decimal_places, m.unit,
                m.trend_capable, m.description, m.status,
                0 AS default_visible, 0 AS default_trend, 0 AS sort_order, 1 AS enabled

@@ -55,10 +55,8 @@ public class MetricTemplateService {
             columnValidator.refresh();
         }
         List<MetaMetricEntity> rows = catalogCache.findAllEnabled();
-        if (columnValidator != null) {
-            return columnValidator.validateMetrics(rows);
-        }
-        return new MetricRefreshResultDto(rows.size(), rows.size(), List.of());
+        MetricRefreshResultDto columnResult = columnValidator == null ? null : columnValidator.validateMetrics(rows);
+        return MetricGrainPolicy.mergeRefreshResult(rows, columnResult);
     }
 
     public List<MetricTemplateDto> listTemplates(String moduleKey) {
@@ -202,6 +200,10 @@ public class MetricTemplateService {
         for (String code : normalized) {
             if (!catalog.containsKey(code)) {
                 throw new BizException(ErrorCode.BAD_REQUEST, "未授权的指标编码: " + code);
+            }
+            if (!MetricGrainPolicy.isAllowedForModule(moduleKey, catalog.get(code).entityGrain())) {
+                throw new BizException(ErrorCode.BAD_REQUEST,
+                        "指标粒度不适用于当前模块: " + code);
             }
         }
         List<String> rawTrends = trendCodes == null ? List.of() : trendCodes;

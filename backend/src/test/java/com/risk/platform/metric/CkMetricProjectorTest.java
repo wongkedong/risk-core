@@ -6,8 +6,10 @@ import com.risk.platform.metric.dto.MetricDefDto;
 import com.risk.platform.metric.dto.MetricRefreshResultDto;
 import com.risk.platform.metric.dto.MetricValueItem;
 import com.risk.platform.metric.entity.MetaMetricEntity;
+import com.risk.platform.metric.projector.AssetZipperRow;
 import com.risk.platform.metric.projector.CkColumnValidator;
 import com.risk.platform.metric.projector.CkMetricProjector;
+import com.risk.platform.metric.projector.HoldingProjectedRow;
 import com.risk.platform.metric.projector.ProjectedKey;
 import com.risk.platform.metric.projector.ProjectedRow;
 import com.risk.platform.metric.projector.RegisteredCkTable;
@@ -173,6 +175,154 @@ class CkMetricProjectorTest {
         assertTrue(sqlCaptor.getValue().contains("SELECT PORT_ID, VALID_DATE, PTL_DURATION"), sqlCaptor.getValue());
     }
 
+    @Test
+    void projectHoldingPagePrunesColumnsAndUsesStableOrdering() {
+        MetricDefDto fullMv = def("full_mv", "vw_tag_val_pt_detail", "FULL_MV", "DECIMAL", "HOLDING");
+        MetricDefDto planAstName = def("plan_ast_name", "vw_tag_val_pt_detail", "PLAN_AST_NAME",
+                "TEXT", "HOLDING");
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), any(SqlParameterSource.class),
+                any(RowMapper.class))).thenReturn(List.of());
+
+        List<HoldingProjectedRow> rows = projector.projectHoldingPage(
+                List.of(fullMv, planAstName), List.of("P001"), List.of("00", "11"),
+                START, END, 2, 20);
+
+        assertTrue(rows.isEmpty());
+        String sql = sqlCaptor.getValue();
+        assertTrue(sql.contains("SELECT PORT_ID, VALID_DATE, SEC_ID, SEC_NAME, PLAN_AST_NAME, "
+                + "ACCOUNT_CLASS_TYPE, PENETRATE_TYPE, FULL_MV FROM vw_tag_val_pt_detail"), sql);
+        assertEquals(1, countOccurrences(sql, "PLAN_AST_NAME"));
+        assertTrue(sql.contains("PORT_ID IN (:portIds)"), sql);
+        assertTrue(sql.contains("VALID_DATE BETWEEN :startDate AND :endDate"), sql);
+        assertTrue(sql.contains("PENETRATE_TYPE IN (:penTypes)"), sql);
+        assertTrue(sql.contains("_sign = 1"), sql);
+        assertTrue(sql.contains("ORDER BY VALID_DATE DESC, PORT_ID ASC, FULL_MV DESC, SEC_ID ASC, "
+                + "PLAN_AST_ID ASC, SUB_PORT_ID ASC, ACCOUNT_CLASS_TYPE ASC, PENETRATE_TYPE ASC"), sql);
+        assertTrue(sql.contains("LIMIT :size OFFSET :offset"), sql);
+        assertTrue(!sql.toUpperCase().contains("SELECT *"), sql);
+        assertTrue(!sql.toUpperCase().contains("FINAL"), sql);
+        assertTrue(!sql.toUpperCase().contains("JOIN"), sql);
+    }
+
+    @Test
+    void projectHoldingPageReadsStrongTypes() throws SQLException {
+        MetricDefDto fullMv = def("full_mv", "vw_tag_val_pt_detail", "FULL_MV", "DECIMAL", "HOLDING");
+        MetricDefDto planAstName = def("plan_ast_name", "vw_tag_val_pt_detail", "PLAN_AST_NAME",
+                "TEXT", "HOLDING");
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getString("PORT_ID")).thenReturn("P001");
+        when(rs.getDate("VALID_DATE")).thenReturn(java.sql.Date.valueOf(LocalDate.of(2025, 1, 2)));
+        when(rs.getString("SEC_ID")).thenReturn("S001");
+        when(rs.getString("SEC_NAME")).thenReturn("国债");
+        when(rs.getString("PLAN_AST_NAME")).thenReturn("计划A");
+        when(rs.getString("ACCOUNT_CLASS_TYPE")).thenReturn("交易性");
+        when(rs.getString("PENETRATE_TYPE")).thenReturn("00");
+        when(rs.getBigDecimal("FULL_MV")).thenReturn(new BigDecimal("1000.50"));
+        when(jdbcTemplate.query(anyString(), any(SqlParameterSource.class), any(RowMapper.class)))
+                .thenAnswer(invocation -> {
+                    RowMapper<?> mapper = invocation.getArgument(2);
+                    return List.of(mapper.mapRow(rs, 0));
+                });
+
+        List<HoldingProjectedRow> rows = projector.projectHoldingPage(
+                List.of(fullMv, planAstName), List.of("P001"), List.of("00"), START, END, 1, 20);
+
+        assertEquals(1, rows.size());
+        HoldingProjectedRow row = rows.get(0);
+        assertEquals("P001", row.portId());
+        assertEquals(LocalDate.of(2025, 1, 2), row.bizDate());
+        assertEquals("S001", row.secId());
+        assertEquals("国债", row.secName());
+        assertEquals("计划A", row.planAstName());
+        assertEquals("交易性", row.accountClassType());
+        assertEquals("00", row.penetrateType());
+        assertEquals(new BigDecimal("1000.50"), row.items().get(0).numericValue());
+        assertEquals("计划A", row.items().get(1).textValue());
+    }
+
+    @Test
+    void countHoldingRowsAppliesPenetrateAndSignFilters() {
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<SqlParameterSource> paramsCaptor = ArgumentCaptor.forClass(SqlParameterSource.class);
+        when(jdbcTemplate.queryForObject(sqlCaptor.capture(), paramsCaptor.capture(), any(Class.class)))
+                .thenReturn(7L);
+
+        long count = projector.countHoldingRows(List.of("P001"), List.of("00", "11"), START, END);
+
+        assertEquals(7L, count);
+        String sql = sqlCaptor.getValue();
+        assertTrue(sql.contains("SELECT count() FROM vw_tag_val_pt_detail"), sql);
+        assertTrue(sql.contains("PENETRATE_TYPE IN (:penTypes)"), sql);
+        assertTrue(sql.contains("_sign = 1"), sql);
+        assertEquals(List.of("00", "11"), paramsCaptor.getValue().getValue("penTypes"));
+    }
+
+    @Test
+    void projectAssetZipperUsesDateRangeSignFiltersAndStrongTypes() throws SQLException {
+        MetricDefDto secType = def("sec_type", "dwd_ast_info", "SEC_TYPE", "TEXT", "ASSET");
+        MetricDefDto rate = def("rate", "dwd_ast_info", "RATE", "DECIMAL", "ASSET");
+        MetricDefDto vdate = def("asset_vdate", "dwd_ast_info", "VDATE", "DATE", "ASSET");
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getString("SEC_ID")).thenReturn("S001");
+        when(rs.getDate("START_DATE")).thenReturn(java.sql.Date.valueOf(LocalDate.of(2025, 1, 1)));
+        when(rs.getDate("END_DATE")).thenReturn(java.sql.Date.valueOf(LocalDate.of(2025, 12, 31)));
+        when(rs.getString("SEC_TYPE")).thenReturn("债券");
+        when(rs.getBigDecimal("RATE")).thenReturn(new BigDecimal("0.0350"));
+        when(rs.getDate("VDATE")).thenReturn(java.sql.Date.valueOf(LocalDate.of(2024, 1, 1)));
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), any(SqlParameterSource.class), any(RowMapper.class)))
+                .thenAnswer(invocation -> {
+                    RowMapper<?> mapper = invocation.getArgument(2);
+                    return List.of(mapper.mapRow(rs, 0));
+                });
+
+        List<AssetZipperRow> rows = projector.projectAssetZipper(
+                List.of(secType, rate, vdate), List.of("S001"), START, END);
+
+        String sql = sqlCaptor.getValue();
+        assertTrue(sql.contains("SELECT SEC_ID, START_DATE, END_DATE, SEC_TYPE, RATE, VDATE FROM dwd_ast_info"), sql);
+        assertTrue(sql.contains("SEC_ID IN (:secIds)"), sql);
+        assertTrue(sql.contains("START_DATE <= :maxDate AND END_DATE >= :minDate"), sql);
+        assertTrue(sql.contains("_sign = 1"), sql);
+        assertTrue(!sql.toUpperCase().contains("SELECT *"), sql);
+        assertTrue(!sql.toUpperCase().contains("FINAL"), sql);
+        assertTrue(!sql.toUpperCase().contains("JOIN"), sql);
+        assertEquals(1, rows.size());
+        AssetZipperRow row = rows.get(0);
+        assertEquals("S001", row.secId());
+        assertEquals(LocalDate.of(2025, 1, 1), row.startDate());
+        assertEquals(LocalDate.of(2025, 12, 31), row.endDate());
+        assertEquals("债券", row.items().get(0).textValue());
+        assertEquals(new BigDecimal("0.0350"), row.items().get(1).numericValue());
+        assertEquals("2024-01-01", row.items().get(2).textValue());
+    }
+
+    @Test
+    void holdingAndAssetProjectionRejectCrossTableOrEmptyKeys() {
+        MetricDefDto wrongTable = def("full_mv", "dwd_val_summary", "FULL_MV", "DECIMAL", "HOLDING");
+        BizException tableError = assertThrows(BizException.class,
+                () -> projector.projectHoldingPage(List.of(wrongTable), List.of("P001"),
+                        List.of("00"), START, END, 1, 20));
+        assertEquals(ErrorCode.BAD_REQUEST, tableError.getErrorCode());
+
+        MetricDefDto ok = def("sec_type", "dwd_ast_info", "SEC_TYPE", "TEXT", "ASSET");
+        BizException keyError = assertThrows(BizException.class,
+                () -> projector.projectAssetZipper(List.of(ok), List.of(), START, END));
+        assertEquals(ErrorCode.BAD_REQUEST, keyError.getErrorCode());
+        verifyNoInteractions(jdbcTemplate);
+    }
+
+    private static int countOccurrences(String text, String keyword) {
+        int count = 0;
+        int index = 0;
+        while ((index = text.indexOf(keyword, index)) >= 0) {
+            count++;
+            index += keyword.length();
+        }
+        return count;
+    }
+
     private static ResultSet mockResultSet() throws SQLException {
         ResultSet rs = mock(ResultSet.class);
         when(rs.getString("PORT_ID")).thenReturn("P001");
@@ -186,5 +336,11 @@ class CkMetricProjectorTest {
     private static MetricDefDto def(String code, String table, String column, String valueType) {
         return new MetricDefDto(code, code, "TEST", "TEST", "TEST", "PERCENT", 4, "", 1, "",
                 1, "DIRECT_COLUMN", table, column, valueType);
+    }
+
+    private static MetricDefDto def(String code, String table, String column, String valueType,
+                                    String entityGrain) {
+        return new MetricDefDto(code, code, "TEST", "TEST", "TEST", "PERCENT", 4, "", 1, "",
+                1, "DIRECT_COLUMN", table, column, valueType, entityGrain);
     }
 }

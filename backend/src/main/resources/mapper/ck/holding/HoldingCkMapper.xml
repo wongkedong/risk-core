@@ -13,6 +13,8 @@
         <result property="holdingAmount" column="HOLDING_AMOUNT"/>
         <result property="fullPrice" column="FULL_PRICE"/>
         <result property="fullMv" column="FULL_MV"/>
+        <result property="fullCost" column="FULL_COST"/>
+        <result property="gainloss" column="GAINLOSS"/>
         <result property="netCost" column="NET_COST"/>
         <result property="totalGl" column="TOTAL_GL"/>
         <result property="urGl" column="UR_GL"/>
@@ -20,25 +22,40 @@
         <result property="ccy" column="CCY"/>
     </resultMap>
 
-    <select id="findPenetrateTypes" resultType="java.lang.String">
-        SELECT DISTINCT PENETRATE_TYPE
-        FROM vw_tag_val_pt_detail
-        WHERE PORT_ID = #{portId}
-          AND VALID_DATE = #{bizDate}
-        ORDER BY PENETRATE_TYPE ASC
-    </select>
+    <resultMap id="netAssetResultMap" type="com.risk.analytics.holding.dto.HoldingNetAssetDto">
+        <result property="portId" column="PORT_ID"/>
+        <result property="netAsset" column="NET_ASSET"/>
+    </resultMap>
 
     <select id="findHoldings" resultMap="holdingItemResultMap">
         SELECT PORT_ID, VALID_DATE, SEC_ID, SEC_NAME, PENETRATE_TYPE, ACCOUNT_CLASS_TYPE,
-               HOLDING_AMOUNT, FULL_PRICE, FULL_MV, NET_COST, TOTAL_GL, UR_GL, R_GL,
-               CURRENCY AS CCY
+               HOLDING_AMOUNT, FULL_PRICE, FULL_MV, FULL_COST, GAINLOSS, NET_COST,
+               TOTAL_GL, UR_GL, R_GL, CURRENCY AS CCY
         FROM vw_tag_val_pt_detail
-        WHERE PORT_ID = #{portId}
+        WHERE PORT_ID IN
+        <foreach collection="portIds" item="portId" open="(" separator="," close=")">
+            #{portId}
+        </foreach>
           AND VALID_DATE = #{bizDate}
-        <if test="penetrateType != null and penetrateType != ''">
-          AND PENETRATE_TYPE = #{penetrateType}
-        </if>
-        ORDER BY FULL_MV DESC
-        LIMIT 5000
+          AND PENETRATE_TYPE IN
+        <foreach collection="penetrateTypes" item="penetrateType" open="(" separator="," close=")">
+            #{penetrateType}
+        </foreach>
+          AND _sign = 1
+        ORDER BY PORT_ID ASC, FULL_MV DESC, SEC_ID ASC, PLAN_AST_ID ASC, SUB_PORT_ID ASC,
+                 ACCOUNT_CLASS_TYPE ASC, PENETRATE_TYPE ASC
+        LIMIT 20000
+    </select>
+
+    <select id="findNetAssets" resultMap="netAssetResultMap">
+        SELECT PORT_ID, NET_ASSET
+        FROM dwd_val_summary
+        WHERE PORT_ID IN
+        <foreach collection="portIds" item="portId" open="(" separator="," close=")">
+            #{portId}
+        </foreach>
+          AND VALID_DATE = #{bizDate}
+          AND _sign = 1
+        ORDER BY PORT_ID ASC
     </select>
 </mapper>

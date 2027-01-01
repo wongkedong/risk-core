@@ -53,6 +53,6 @@ final class MetricCatalogCache {
         return new MetricDefDto(e.getMetricCode(), e.getMetricName(), e.getCategoryCode(), e.getCategoryName(),
                 e.getSourceGroup(), e.getFormatType(), e.getDecimalPlaces(), e.getUnit(), e.getTrendCapable(),
                 e.getDescription(), e.getSortOrder(), e.getMetricKind(), e.getSourceTable(),
-                e.getSourceColumn(), e.getValueType());
+                e.getSourceColumn(), e.getValueType(), e.getEntityGrain());
     }
 }
