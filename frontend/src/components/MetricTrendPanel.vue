@@ -5,20 +5,42 @@ import type { ECharts, EChartsOption } from 'echarts';
 import { formatAxisNumber, formatMetricValue } from '@/core/format';
 import {
   groupTrendsByFormatType,
+  groupTrendsByMetric,
   type MetricDefDto,
   type MetricTrendSeries,
+  type PortfolioMetricTrendSeries,
   type RangeKey,
-  type TrendFormatGroup,
 } from '@/core/metricGrouping';
+
+type SeriesInput = MetricTrendSeries | PortfolioMetricTrendSeries;
+
+interface ChartLine {
+  name: string;
+  values: (number | string | null)[];
+}
+
+interface ChartCard {
+  key: string;
+  title: string;
+  formatType: string;
+  decimals: number;
+  unit: string;
+  lines: ChartLine[];
+}
 
 const props = withDefaults(defineProps<{
   catalog: MetricDefDto[];
   trendCodes: string[];
   dates: string[];
-  series: MetricTrendSeries[];
-  rangeKey?: RangeKey;
+  series: SeriesInput[];
+  portfolioCount?: number;
+  rangeKey?: RangeKey | null;
   loading?: boolean;
-}>(), { rangeKey: '3M', loading: false });
+}>(), {
+  portfolioCount: 1,
+  rangeKey: null,
+  loading: false,
+});
 
 const emit = defineEmits<{
   changeRange: [key: RangeKey];
@@ -29,7 +51,42 @@ const RANGE_LABELS: Record<RangeKey, string> = {
   '1M': '近1月', '3M': '近3月', '6M': '近6月', '1Y': '近1年', YTD: '今年以来',
 };
 
-const groups = computed(() => groupTrendsByFormatType(props.catalog, props.trendCodes));
+function seriesPortLabel(item: SeriesInput, fallback: string): string {
+  if ('portName' in item && item.portName) return item.portName;
+  if ('portId' in item && item.portId) return item.portId;
+  return fallback;
+}
+
+const cards = computed<ChartCard[]>(() => {
+  if (props.portfolioCount > 1) {
+    return groupTrendsByMetric(props.catalog, props.trendCodes).map((group) => ({
+      key: `metric:${group.metricCode}`,
+      title: group.metricName,
+      formatType: String(group.formatType),
+      decimals: group.metric.decimalPlaces,
+      unit: group.metric.unit,
+      lines: props.series
+        .filter((item) => item.metricCode === group.metricCode)
+        .map((item) => ({
+          name: seriesPortLabel(item, group.metricName),
+          values: item.values ?? [],
+        })),
+    }));
+  }
+  const byCode = new Map(props.series.map((item) => [item.metricCode, item]));
+  return groupTrendsByFormatType(props.catalog, props.trendCodes).map((group) => ({
+    key: `format:${String(group.formatType)}`,
+    title: group.title,
+    formatType: String(group.formatType),
+    decimals: group.metrics[0]?.decimalPlaces ?? 2,
+    unit: group.metrics[0]?.unit ?? '',
+    lines: group.metrics.map((metric) => ({
+      name: metric.metricName,
+      values: byCode.get(metric.metricCode)?.values ?? [],
+    })),
+  }));
+});
+
 const charts = new Map<string, ECharts>();
 const elements = new Map<string, HTMLDivElement>();
 
@@ -44,15 +101,12 @@ function toChartNumber(val: number | string | null | undefined): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
-function buildOption(group: TrendFormatGroup<MetricDefDto>): EChartsOption {
-  const byCode = new Map(props.series.map((item) => [item.metricCode, item]));
-  const decimals = group.metrics[0]?.decimalPlaces ?? 2;
-  const unit = group.metrics[0]?.unit ?? '';
+function buildOption(card: ChartCard): EChartsOption {
   return {
     animation: false,
     grid: { left: 16, right: 24, top: 48, bottom: 36, containLabel: true },
     legend: {
-      data: group.metrics.map((m) => m.metricName),
+      data: card.lines.map((line) => line.name),
       top: 8,
       right: 16,
       textStyle: { color: '#1E293B', fontSize: 12 },
@@ -64,7 +118,7 @@ function buildOption(group: TrendFormatGroup<MetricDefDto>): EChartsOption {
       textStyle: { color: '#1E293B', fontSize: 12 },
       valueFormatter: (value: unknown) => (
         typeof value === 'number'
-          ? formatMetricValue(value, null, group.formatType, decimals, unit)
+          ? formatMetricValue(value, null, card.formatType, card.decimals, card.unit)
           : '--'
       ),
     },
@@ -81,13 +135,13 @@ function buildOption(group: TrendFormatGroup<MetricDefDto>): EChartsOption {
       axisLabel: {
         color: '#64748B',
         fontSize: 11,
-        formatter: (value: number) => formatAxisNumber(value, decimals),
+        formatter: (value: number) => formatAxisNumber(value, card.decimals),
       },
     },
-    series: group.metrics.map((metric) => ({
-      name: metric.metricName,
+    series: card.lines.map((line) => ({
+      name: line.name,
       type: 'line' as const,
-      data: (byCode.get(metric.metricCode)?.values ?? []).map((value) => toChartNumber(value)),
+      data: line.values.map((value) => toChartNumber(value)),
       showSymbol: false,
       connectNulls: false,
     })),
@@ -96,14 +150,13 @@ function buildOption(group: TrendFormatGroup<MetricDefDto>): EChartsOption {
 
 function renderCharts(): void {
   const activeKeys = new Set<string>();
-  for (const group of groups.value) {
-    const key = String(group.formatType);
-    activeKeys.add(key);
-    const el = elements.get(key);
+  for (const card of cards.value) {
+    activeKeys.add(card.key);
+    const el = elements.get(card.key);
     if (!el) continue;
-    const chart = charts.get(key) ?? echarts.init(el);
-    charts.set(key, chart);
-    chart.setOption(buildOption(group), true);
+    const chart = charts.get(card.key) ?? echarts.init(el);
+    charts.set(card.key, chart);
+    chart.setOption(buildOption(card), true);
   }
   for (const [key, chart] of charts.entries()) {
     if (!activeKeys.has(key)) {
@@ -117,7 +170,7 @@ function handleResize(): void {
   for (const chart of charts.values()) chart.resize();
 }
 
-watch([groups, () => props.dates, () => props.series], () => {
+watch([cards, () => props.dates, () => props.series], () => {
   void nextTick(renderCharts);
 }, { deep: true });
 
@@ -136,11 +189,14 @@ onUnmounted(() => {
 
 <template>
   <div
-    v-if="groups.length > 0"
+    v-if="cards.length > 0"
     v-loading="loading"
     class="trend-panel"
   >
-    <div class="trend-head">
+    <div
+      v-if="rangeKey"
+      class="trend-head"
+    >
       <div class="range-buttons">
         <el-button
           v-for="key in RANGE_KEYS"
@@ -155,18 +211,18 @@ onUnmounted(() => {
     </div>
     <div
       class="trend-groups"
-      :class="{ 'two-col': groups.length >= 2 }"
+      :class="{ 'two-col': cards.length >= 2 }"
     >
       <div
-        v-for="group in groups"
-        :key="group.formatType"
+        v-for="card in cards"
+        :key="card.key"
         class="trend-card"
       >
         <div class="trend-title">
-          {{ group.title }}
+          {{ card.title }}
         </div>
         <div
-          :ref="(el) => setChartEl(String(group.formatType), el)"
+          :ref="(el) => setChartEl(card.key, el)"
           class="trend-chart"
         />
       </div>

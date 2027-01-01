@@ -244,6 +244,51 @@ class AuthAndPolicyTest {
     }
 
     @Test
+    void policyBatchRejectsEmptyBlankAndOverLimitPortIds() {
+        RequestContext.set(new UserPrincipal(1L, "tester", "测试用户", "USER", "ALL"));
+
+        BizException empty = assertThrows(BizException.class, () -> accessPolicy.assertCanAccessAll(List.of()));
+        assertEquals(ErrorCode.BAD_REQUEST, empty.getErrorCode());
+        assertEquals("请至少选择一个有效组合", empty.getMessage());
+
+        BizException nullList = assertThrows(BizException.class, () -> accessPolicy.assertCanAccessAll(null));
+        assertEquals(ErrorCode.BAD_REQUEST, nullList.getErrorCode());
+
+        BizException blank = assertThrows(BizException.class,
+                () -> accessPolicy.assertCanAccessAll(List.of("P1", " ")));
+        assertEquals(ErrorCode.BAD_REQUEST, blank.getErrorCode());
+        assertEquals("请至少选择一个有效组合", blank.getMessage());
+
+        List<String> tooMany = java.util.stream.IntStream.rangeClosed(1, 21)
+                .mapToObj(i -> "P" + i).toList();
+        BizException overLimit = assertThrows(BizException.class,
+                () -> accessPolicy.assertCanAccessAll(tooMany));
+        assertEquals(ErrorCode.BAD_REQUEST, overLimit.getErrorCode());
+        assertEquals("单次最多支持查询 20 个组合", overLimit.getMessage());
+    }
+
+    @Test
+    void policyBatchAllScopeAllowsFivePortsWithoutQueryingDb() {
+        RequestContext.set(new UserPrincipal(1L, "tester", "测试用户", "USER", "ALL"));
+
+        assertDoesNotThrow(() -> accessPolicy.assertCanAccessAll(
+                List.of("P1", "P2", "P3", "P4", "P5")));
+        verify(sysUserMapper, never()).findPortIdsByUserId(1L);
+    }
+
+    @Test
+    void policyBatchCustomScopeForbidsWhenAnyPortUnauthorized() {
+        RequestContext.set(new UserPrincipal(2L, "custom_user", "受限用户", "USER", "CUSTOM"));
+        when(sysUserMapper.findPortIdsByUserId(2L)).thenReturn(List.of("P1", "P2"));
+
+        assertDoesNotThrow(() -> accessPolicy.assertCanAccessAll(List.of("P1", "P2")));
+        BizException forbidden = assertThrows(BizException.class,
+                () -> accessPolicy.assertCanAccessAll(List.of("P1", "P9")));
+        assertEquals(ErrorCode.FORBIDDEN, forbidden.getErrorCode());
+        assertEquals("无权访问目标组合", forbidden.getMessage());
+    }
+
+    @Test
     void globalExceptionHandlerMapsQueryTimeoutTo504() {
         GlobalExceptionHandler handler = new GlobalExceptionHandler();
         ResponseEntity<Result<Void>> response =

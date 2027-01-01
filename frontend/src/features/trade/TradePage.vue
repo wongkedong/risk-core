@@ -31,6 +31,7 @@ const COLUMNS: ColumnDef[] = [
 ];
 
 const context = useContextStore();
+const multiPortHint = computed(() => context.selectedPortIds.length > 1);
 const rows = ref<TradeItemDto[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -142,6 +143,12 @@ watch([() => context.selectedPortId, () => context.dateRange], () => {
         <div class="section-subinfo">
           组合 {{ context.selectedPortId || '--' }} · 区间 {{ rangeLabel }}
         </div>
+        <div
+          v-if="multiPortHint"
+          class="multi-port-hint"
+        >
+          当前明细按首个选中组合展示
+        </div>
       </div>
       <div
         v-if="invalidRange"
@@ -214,6 +221,12 @@ watch([() => context.selectedPortId, () => context.dateRange], () => {
 .section-subinfo {
   font-size: 12px;
   color: var(--color-muted);
+}
+
+.multi-port-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b45309;
 }
 
 .range-warning {

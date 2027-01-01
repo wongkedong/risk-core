@@ -3,6 +3,7 @@ import { formatMetricValue, type MetricFormatType } from '../format';
 import {
   groupMetricsByCategory,
   groupTrendsByFormatType,
+  groupTrendsByMetric,
   isTrendSelectionAllowed,
   MAX_TREND_METRICS,
   type MetricDefDto,
@@ -81,6 +82,24 @@ describe('core/metricGrouping 分组过滤与零空卡片', () => {
   it('T2C-3-3 空趋势列表返回空数组', () => {
     expect(groupTrendsByFormatType(CATALOG, [])).toEqual([]);
     expect(groupMetricsByCategory(CATALOG, [])).toEqual([]);
+  });
+});
+
+describe('T3A-3-2 多产品按单指标趋势分组', () => {
+  it('每个选中趋势指标生成 1 组且不产生未选中空组', () => {
+    const groups = groupTrendsByMetric(CATALOG, ['nav', 'net_asset']);
+    expect(groups).toHaveLength(2);
+    expect(groups.map((g) => g.metricCode)).toEqual(['nav', 'net_asset']);
+    expect(groups[0].title).toBe('nav');
+    expect(groups[0].metrics).toHaveLength(1);
+    expect(groups[0].metrics[0].metricCode).toBe('nav');
+    expect(groups.some((g) => g.metricCode === 'shares')).toBe(false);
+  });
+
+  it('忽略未配置编码与重复编码，且空列表返回空数组', () => {
+    const groups = groupTrendsByMetric(CATALOG, ['net_asset', 'unknown', 'net_asset', 'nav']);
+    expect(groups.map((g) => g.metricCode)).toEqual(['net_asset', 'nav']);
+    expect(groupTrendsByMetric(CATALOG, [])).toEqual([]);
   });
 });
 

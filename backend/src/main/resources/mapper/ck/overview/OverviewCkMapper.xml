@@ -15,22 +15,41 @@
         <result property="leverRatio" column="LEVER_RATIO"/>
     </resultMap>
 
-    <select id="selectSummary" resultMap="valSummaryResultMap">
-        SELECT PORT_ID, VALID_DATE, NAV, LJ_NAV, NET_ASSET, TOTAL_ASSET,
-               LIABILITY AS TOTAL_LIABILITY, SHARES, LEVER_RATIO
+    <select id="countValRecords" resultType="long">
+        SELECT COUNT(*)
         FROM dwd_val_summary
-        WHERE PORT_ID = #{portId}
-          AND VALID_DATE = #{bizDate}
-        LIMIT 1
-    </select>
-
-    <select id="selectValSeries" resultMap="valSummaryResultMap">
-        SELECT PORT_ID, VALID_DATE, NAV, LJ_NAV, NET_ASSET, TOTAL_ASSET,
-               LIABILITY AS TOTAL_LIABILITY, SHARES, LEVER_RATIO
-        FROM dwd_val_summary
-        WHERE PORT_ID = #{portId}
+        WHERE PORT_ID IN
+        <foreach collection="portIds" item="portId" open="(" separator="," close=")">
+            #{portId}
+        </foreach>
           AND VALID_DATE &gt;= #{startDate}
           AND VALID_DATE &lt;= #{endDate}
-        ORDER BY VALID_DATE ASC
+    </select>
+
+    <select id="selectValRecordsPage" resultMap="valSummaryResultMap">
+        SELECT PORT_ID, VALID_DATE, NAV, LJ_NAV, NET_ASSET, TOTAL_ASSET,
+               LIABILITY AS TOTAL_LIABILITY, SHARES, LEVER_RATIO
+        FROM dwd_val_summary
+        WHERE PORT_ID IN
+        <foreach collection="portIds" item="portId" open="(" separator="," close=")">
+            #{portId}
+        </foreach>
+          AND VALID_DATE &gt;= #{startDate}
+          AND VALID_DATE &lt;= #{endDate}
+        ORDER BY VALID_DATE DESC, PORT_ID ASC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="selectValSeriesBatch" resultMap="valSummaryResultMap">
+        SELECT PORT_ID, VALID_DATE, NAV, LJ_NAV, NET_ASSET, TOTAL_ASSET,
+               LIABILITY AS TOTAL_LIABILITY, SHARES, LEVER_RATIO
+        FROM dwd_val_summary
+        WHERE PORT_ID IN
+        <foreach collection="portIds" item="portId" open="(" separator="," close=")">
+            #{portId}
+        </foreach>
+          AND VALID_DATE &gt;= #{startDate}
+          AND VALID_DATE &lt;= #{endDate}
+        ORDER BY VALID_DATE ASC, PORT_ID ASC
     </select>
 </mapper>

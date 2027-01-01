@@ -1,25 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import MetricSectionGrid from '@/components/MetricSectionGrid.vue';
+import MetricDataTable from '@/components/MetricDataTable.vue';
 import MetricTemplateBar from '@/components/MetricTemplateBar.vue';
 import MetricTemplateModal from '@/components/MetricTemplateModal.vue';
 import MetricTrendPanel from '@/components/MetricTrendPanel.vue';
-import type {
-  MetricTrendSeries,
-  MetricValueItem,
-  RangeKey,
-  SaveMetricTemplatePayload,
-} from '@/core/metricGrouping';
-import { shiftIsoDate, useContextStore } from '@/stores/context';
+import type { PortfolioMetricTrendSeries, SaveMetricTemplatePayload } from '@/core/metricGrouping';
+import { useContextStore } from '@/stores/context';
 import { useMetricStore } from '@/stores/metric';
-import { fetchOverviewSummary, fetchOverviewTrends } from './api';
-import type { OverviewSnapshotDto } from './types';
-
+import { fetchOverviewRecords, fetchOverviewTrends } from './api';
+import { exportOverviewCsv } from './csvExport';
+import type { OverviewMetricRow } from './types';
+type OverviewView = 'table' | 'chart';
 const MODULE_KEY = 'overview';
-const RANGE_DAYS: Record<Exclude<RangeKey, 'YTD'>, number> = {
-  '1M': 30, '3M': 90, '6M': 180, '1Y': 365,
-};
-
 const context = useContextStore();
 const metricStore = useMetricStore();
 const bucket = computed(() => metricStore.getBucket(MODULE_KEY));
@@ -28,75 +20,123 @@ const templates = computed(() => bucket.value.templates);
 const activeTemplateId = computed(() => bucket.value.activeTemplateId);
 const activeTemplate = computed(() => metricStore.activeTemplate(MODULE_KEY));
 const trendCodes = computed(() => activeTemplate.value?.trendMetricCodes ?? []);
-
-const items = ref<MetricValueItem[]>([]);
-const dates = ref<string[]>([]);
-const series = ref<MetricTrendSeries[]>([]);
+const hasTrends = computed(() => trendCodes.value.length > 0);
+const metricCodes = computed(() => activeTemplate.value?.metricCodes ?? []);
+const rows = ref<OverviewMetricRow[]>([]);
+const total = ref(0);
+const page = ref(1);
+const size = ref(50);
 const loading = ref(false);
+const dates = ref<string[]>([]);
+const series = ref<PortfolioMetricTrendSeries[]>([]);
 const trendLoading = ref(false);
-const rangeKey = ref<RangeKey>('3M');
+const activeView = ref<OverviewView>('table');
 const modalVisible = ref(false);
 const saving = ref(false);
 let requestSeq = 0;
-
-function rangeStart(bizDate: string, key: RangeKey): string {
-  return key === 'YTD' ? `${bizDate.slice(0, 4)}-01-01` : shiftIsoDate(bizDate, -RANGE_DAYS[key]);
+let lastTableKey = '';
+let lastTrendKey = '';
+const showDateColumn = computed(() => {
+  const byCode = new Map(catalog.value.map((def) => [def.metricCode, def]));
+  return metricCodes.value.some((code) => (byCode.get(code)?.sourceGroup ?? 'BASE_INFO') !== 'BASE_INFO');
+});
+function queryKey(): string {
+  const parts = [context.selectedPortIds.join(','), context.dateRange[0], context.dateRange[1]];
+  parts.push(`${activeTemplateId.value ?? ''}`, String(context.refreshTick));
+  return parts.join('|');
+}
+function tableKey(): string {
+  return `${queryKey()}|${page.value}|${size.value}`;
 }
 
-function resetData(): void {
-  items.value = [];
-  dates.value = [];
-  series.value = [];
-}
-
-async function loadData(): Promise<void> {
-  const seq = ++requestSeq;
-  const portId = context.selectedPortId;
-  const bizDate = context.bizDate;
+function currentQuery(): { portIds: string[]; startDate: string; endDate: string; tplId: number } | null {
+  const [startDate, endDate] = context.dateRange;
+  const portIds = [...context.selectedPortIds];
   const tpl = activeTemplate.value;
-  if (!portId || !bizDate || !tpl) {
-    resetData();
+  if (portIds.length === 0 || !startDate || !endDate || !tpl) return null;
+  return { portIds, startDate, endDate, tplId: tpl.id };
+}
+
+async function loadRecords(): Promise<void> {
+  const query = currentQuery();
+  if (!query) {
+    rows.value = [];
+    total.value = 0;
+    lastTableKey = '';
     loading.value = false;
-    trendLoading.value = false;
     return;
   }
-  const templateId = tpl.id;
-  const hasTrends = tpl.trendMetricCodes.length > 0;
+  const seq = ++requestSeq;
   loading.value = true;
-  trendLoading.value = hasTrends;
   try {
-    const snapshot: OverviewSnapshotDto | null = await fetchOverviewSummary(portId, bizDate, templateId);
+    const result = await fetchOverviewRecords({
+      portIds: query.portIds, startDate: query.startDate, endDate: query.endDate,
+      templateId: query.tplId, page: page.value, size: size.value,
+    });
     if (seq !== requestSeq) return;
-    items.value = snapshot?.items ?? [];
+    rows.value = result?.items ?? [];
+    total.value = result?.total ?? 0;
+    lastTableKey = tableKey();
   } finally {
     if (seq === requestSeq) loading.value = false;
   }
-  if (!hasTrends) {
+}
+
+async function loadTrends(): Promise<void> {
+  if (!hasTrends.value) return;
+  const query = currentQuery();
+  if (!query) {
     dates.value = [];
     series.value = [];
-    if (seq === requestSeq) trendLoading.value = false;
+    lastTrendKey = '';
+    trendLoading.value = false;
     return;
   }
-  const startDate = rangeStart(bizDate, rangeKey.value);
-  if (!startDate) {
-    dates.value = [];
-    series.value = [];
-    if (seq === requestSeq) trendLoading.value = false;
-    return;
-  }
+  const seq = ++requestSeq;
+  trendLoading.value = true;
   try {
-    const trend = await fetchOverviewTrends(portId, startDate, bizDate, templateId);
+    const trend = await fetchOverviewTrends({
+      portIds: query.portIds, startDate: query.startDate, endDate: query.endDate,
+      templateId: query.tplId,
+    });
     if (seq !== requestSeq) return;
     dates.value = trend?.dates ?? [];
     series.value = trend?.series ?? [];
+    lastTrendKey = queryKey();
   } finally {
     if (seq === requestSeq) trendLoading.value = false;
   }
 }
 
-function handleChangeRange(key: RangeKey): void {
-  rangeKey.value = key;
-  void loadData();
+function switchView(value: unknown): void {
+  if (value !== 'table' && value !== 'chart') return;
+  if (value === 'chart' && !hasTrends.value) return;
+  if (activeView.value === value) return;
+  activeView.value = value;
+  if (value === 'chart') {
+    if (lastTrendKey !== queryKey()) void loadTrends();
+  } else if (lastTableKey !== tableKey()) {
+    void loadRecords();
+  }
+}
+
+function handlePageChange(nextPage: number): void {
+  page.value = nextPage;
+  void loadRecords();
+}
+
+function handleSizeChange(nextSize: number): void {
+  size.value = nextSize;
+  page.value = 1;
+  void loadRecords();
+}
+
+function handleExportCsv(): void {
+  const tpl = activeTemplate.value;
+  if (!tpl) return;
+  const [startDate, endDate] = context.dateRange;
+  exportOverviewCsv(rows.value, catalog.value, tpl.metricCodes, showDateColumn.value,
+    `overview_${startDate}_${endDate}.csv`);
 }
 
 async function runSaving(action: () => Promise<unknown>, closeModal = false): Promise<void> {
@@ -112,27 +152,32 @@ async function runSaving(action: () => Promise<unknown>, closeModal = false): Pr
 function handleCreate(payload: SaveMetricTemplatePayload): Promise<void> {
   return runSaving(() => metricStore.createTemplate(MODULE_KEY, payload), true);
 }
-
 function handleUpdate(id: number, payload: SaveMetricTemplatePayload): Promise<void> {
   return runSaving(() => metricStore.updateTemplate(MODULE_KEY, id, payload), true);
 }
-
 function handleCopy(id: number, templateName: string): Promise<void> {
   return runSaving(() => metricStore.copyTemplate(MODULE_KEY, id, templateName));
 }
-
 function handleDelete(id: number): Promise<void> {
   return metricStore.deleteTemplate(MODULE_KEY, id);
 }
-
 function handleSetDefault(id: number): Promise<void> {
   return metricStore.setDefaultTemplate(MODULE_KEY, id);
 }
 
-watch([() => context.selectedPortId, () => context.bizDate, activeTemplateId, activeTemplate], () => {
-  void loadData();
-}, { immediate: true });
-
+watch(
+  [() => context.selectedPortIds.join(','), () => context.dateRange.join(','),
+    activeTemplateId, () => context.refreshTick],
+  () => {
+    page.value = 1;
+    lastTableKey = '';
+    lastTrendKey = '';
+    if (activeView.value === 'chart' && !hasTrends.value) activeView.value = 'table';
+    if (activeView.value === 'chart') void loadTrends();
+    else void loadRecords();
+  },
+  { immediate: true },
+);
 onMounted(async () => {
   try {
     await metricStore.ensureLoaded(MODULE_KEY);
@@ -150,34 +195,64 @@ onMounted(async () => {
           产品总览
         </h2>
         <div class="section-subtab">
-          组合 {{ context.selectedPortId || '--' }} · 业务日 {{ context.bizDate || '--' }}
+          组合 {{ context.selectedPortIds.length }} 个 · 区间 {{ context.dateRange[0] || '--' }} 至 {{ context.dateRange[1] || '--' }}
         </div>
       </div>
-      <MetricTemplateBar
-        :templates="templates"
-        :active-template-id="activeTemplateId"
-        :loading="bucket.loading"
-        @select="metricStore.selectTemplate(MODULE_KEY, $event)"
-        @open-modal="modalVisible = true"
-      />
+      <div class="head-tools">
+        <MetricTemplateBar
+          :templates="templates"
+          :active-template-id="activeTemplateId"
+          :loading="bucket.loading"
+          @select="metricStore.selectTemplate(MODULE_KEY, $event)"
+          @open-modal="modalVisible = true"
+        />
+        <el-tooltip
+          :disabled="hasTrends"
+          content="当前模板未配置走势指标"
+          placement="bottom"
+        >
+          <el-radio-group
+            :model-value="activeView"
+            size="small"
+            @update:model-value="switchView"
+          >
+            <el-radio-button value="table">
+              数据表格
+            </el-radio-button>
+            <el-radio-button
+              value="chart"
+              :disabled="!hasTrends"
+            >
+              趋势图表
+            </el-radio-button>
+          </el-radio-group>
+        </el-tooltip>
+      </div>
     </div>
 
-    <MetricSectionGrid
+    <MetricDataTable
+      v-if="activeView === 'table'"
       :catalog="catalog"
-      :selected-codes="activeTemplate?.metricCodes ?? []"
-      :values="items"
+      :selected-codes="metricCodes"
+      :rows="rows"
+      :total="total"
+      :page="page"
+      :size="size"
+      :show-date-column="showDateColumn"
       :loading="loading"
+      @update:page="handlePageChange"
+      @update:size="handleSizeChange"
+      @export-csv="handleExportCsv"
     />
 
     <MetricTrendPanel
-      v-if="trendCodes.length > 0"
+      v-else
       :catalog="catalog"
       :trend-codes="trendCodes"
       :dates="dates"
       :series="series"
-      :range-key="rangeKey"
+      :portfolio-count="context.selectedPortIds.length"
       :loading="trendLoading"
-      @change-range="handleChangeRange"
     />
 
     <MetricTemplateModal
@@ -197,29 +272,9 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.overview-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.section-title {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--color-ink);
-}
-
-.section-subtab {
-  font-size: 12px;
-  color: var(--color-muted);
-}
+.overview-page { display: flex; flex-direction: column; gap: 16px; }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.section-title { margin: 0 0 4px; font-size: 18px; font-weight: 600; color: var(--color-ink); }
+.section-subtab { font-size: 12px; color: var(--color-muted); }
 </style>

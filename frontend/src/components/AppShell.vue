@@ -23,6 +23,7 @@ const router = useRouter();
 const authStore = useAuthStore();
 const contextStore = useContextStore();
 const navLayout = ref<NavLayout>(loadNavLayout());
+const platformDateUpdating = ref(false);
 
 const displayName = computed(
   () => authStore.user?.realName || authStore.user?.username || '当前用户',
@@ -34,6 +35,20 @@ function toggleNavLayout(): void {
     window.localStorage.setItem(NAV_LAYOUT_KEY, navLayout.value);
   } catch {
     // 本地存储不可用时仅保留本次会话的切换结果
+  }
+}
+
+async function handlePlatformDateChange(value: unknown): Promise<void> {
+  if (typeof value !== 'string' || !value || value === contextStore.platformDate) {
+    return;
+  }
+  platformDateUpdating.value = true;
+  try {
+    await contextStore.updatePlatformDate(value);
+  } catch {
+    // core/http.ts 已统一提示错误，保留原平台日
+  } finally {
+    platformDateUpdating.value = false;
   }
 }
 
@@ -55,6 +70,19 @@ async function handleLogout(): Promise<void> {
         </template>
       </div>
       <div class="header-right">
+        <div class="platform-date">
+          <span class="platform-date-label">平台日</span>
+          <el-date-picker
+            :model-value="contextStore.platformDate"
+            type="date"
+            size="small"
+            value-format="YYYY-MM-DD"
+            :clearable="false"
+            :disabled="contextStore.loading || platformDateUpdating"
+            class="platform-date-picker"
+            @update:model-value="handlePlatformDateChange"
+          />
+        </div>
         <el-button
           text
           class="layout-toggle"
@@ -122,6 +150,22 @@ async function handleLogout(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.platform-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.platform-date-label {
+  font-size: 12px;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.platform-date-picker {
+  width: 132px;
 }
 
 .layout-toggle {

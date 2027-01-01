@@ -10,8 +10,8 @@
 ```text
 frontend/src/
 ├── core/          # 零业务依赖：types / http / format / navigation
-├── stores/        # 全局上下文：auth / context
-├── components/    # 跨页布局与纯展示组件（AppShell / NavDrawer / SubMenuTabs / ContextBar / MetricCard）
+├── stores/        # 全局上下文：auth / context / metric
+├── components/    # 跨页布局与纯展示组件（AppShell / NavDrawer / SubMenuTabs / ContextBar / MetricCard / MetricDataTable / MetricTrendPanel）
 ├── router/        # 由 MENU_REGISTRY + MENU_COMPONENTS 自动生成业务路由
 └── features/      # 业务垂直切片：auth / overview / holding / trade / <新增切片>
 ```
@@ -48,13 +48,14 @@ core/navigation.ts (MENU_REGISTRY / getMenuGroups / getDefaultHomePath / findMen
 - `MENU_REGISTRY` 仅登记已上线的真实主菜单，严禁展示「敬请期待」等占位项。
 - 业务路由由 `getMenuGroups()` 自动生成：`path = item.path`、`name = item.key`、`meta = { title: item.label, menuKey: item.key, contextMode: item.contextMode }`；缺失 `MENU_COMPONENTS[item.key]` 会在启动时抛错。
 - `/`、已登录访问 `/login`、`/:pathMatch(.*)*` 均动态重定向至 `getDefaultHomePath()`，严禁保留旧扁平路径兼容。
+- `stores/context.ts` 是全站唯一筛选事实来源：`selectedPortIds: string[]`（最多 20 个，默认首个授权组合）+ `dateRange: [string, string]`（由平台日初始化）；切页、切模板、切视图时严禁重置或反向改写。单产品页面只读消费派生只读 getter `selectedPortId`（首项）与 `bizDate`（区间截止日）。
 
 ## 4. 命名与契约约定
 
 - 路径：`/<groupKey>/<itemKey>`，首期为 `/portfolio/overview`、`/portfolio/holding`、`/portfolio/trade`。
 - `MainMenuGroup.order` 升序展示；最小 `order` 且 `children` 非空的组的首个子菜单即默认首页，新增主菜单不得挤占现有 `order`。
 - `item.key` 与 `features/<slice>/` 目录名保持一致（小写连字符）且**全局唯一**；当后续扩展多个主菜单出现同名功能时，必须带域前缀区分（如 `risk-overview`、`attribution-summary`）。
-- `ContextMode`：`'portfolio-date'`（组合 + 单日）、`'portfolio-range'`（组合 + 日期区间）、`'none'`（整栏隐藏）；无需组合/日期的新模块统一选 `'none'`。
+- `ContextMode`：当前 `portfolio` 三个子菜单统一使用 `'portfolio-range'`（通用多选产品 + 时间段）；`'portfolio-date'`（组合 + 单日）仅作历史类型保留、新模块不推荐使用；`'none'`（整栏隐藏）；无需组合/日期的新模块统一选 `'none'`。
 
 ## 5. 标准操作流程
 
@@ -96,12 +97,15 @@ const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
 - 页面只做交互编排与组件组合；复杂纯计算抽取到 `*Calc.ts` 并配单测。
 - API 统一通过 `@/core/http` 发起，声明完整 TypeScript 入参/出参类型（严禁 `any`）。
 - 切片内不得 import 其他 `features/<B>`，共享能力下沉到 `core/` 或 `stores/`。
+- 通用展示组件：跨模块表格统一复用 `components/MetricDataTable.vue`（纯展示，禁止 import `features/*`/`stores/*`/`axios`，分页与 CSV 导出通过 `update:page` / `update:size` / `exportCsv` 事件外抛）；趋势图统一复用 `components/MetricTrendPanel.vue`（单产品按 `formatType` 分组，多产品按 `groupTrendsByMetric` 一指标一图，各序列对齐统一 `dates` 日期轴）。
+- 平台日由 `AppShell.vue` 顶栏右上角选择器调用 `context.updatePlatformDate` 持久化，变更后自动重置默认 `dateRange` 并重拉组合；页面不得自行修改平台日。
 
 ## 6. 布局与视觉约定
 
-- 顶栏 48px：左侧 `风险绩效分析系统 | 主菜单组`（顶部模式，中间留白供后续扩展），右侧 `侧栏/顶栏切换 | 当前用户 | 退出`；不显示面包屑。
+- 顶栏 48px：左侧 `风险绩效分析系统 | 主菜单组`（顶部模式，中间留白供后续扩展），右侧 `平台日选择器 | 侧栏/顶栏切换 | 当前用户 | 退出`；不显示面包屑。
 - 左侧常驻导航 200px，正文与上下文栏、标签栏左对齐为 16px 间距；顶部模式悬浮主菜单向下展开下拉，点击子菜单后自动收起。
-- 标签栏只显示已打开页面，支持右键「关闭其他 / 关闭左侧 / 关闭右侧」；切页不得重置 `stores/context.ts` 的 `selectedPortId`、`bizDate`、`dateRange`。
+- 上下文栏提供通用多选产品下拉（搜索、`collapse-tags`、上限 20）与带快捷区间（当日 / 近7日 / 近1月 / 近3月 / 今年以来）的时间段选择器。
+- 标签栏只显示已打开页面，支持右键「关闭其他 / 关闭左侧 / 关闭右侧」；切页不得重置 `stores/context.ts` 的 `selectedPortIds`、`dateRange` 与 `platformDate`。
 
 ## 7. 交付前检查
 

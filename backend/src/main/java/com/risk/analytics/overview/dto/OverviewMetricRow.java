@@ -6,12 +6,12 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * 模板驱动产品总览快照响应 DTO。
+ * 产品总览分页单行记录 DTO（纯 BASE_INFO 模板时 bizDate 为 null）。
  */
-public record OverviewSnapshotDto(
+public record OverviewMetricRow(
         String portId,
+        String portName,
         LocalDate bizDate,
-        Long templateId,
         List<MetricValueItem> items
 ) {
 }

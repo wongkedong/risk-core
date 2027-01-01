@@ -1,6 +1,7 @@
 package com.risk.platform.auth.service;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -8,7 +9,11 @@ import java.util.Set;
  */
 public interface PortfolioAccessPolicy {
 
+    int MAX_BATCH_PORTFOLIOS = 20;
+
     void assertReadable(String portId);
+
+    void assertCanAccessAll(List<String> portIds);
 
     Set<String> filterReadable(Collection<String> portIds);
 }

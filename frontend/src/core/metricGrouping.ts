@@ -55,9 +55,18 @@ export interface MetricTrendSeries {
   values: (number | string | null)[];
 }
 
+/** 多组合趋势单条序列（与后端 PortfolioMetricTrendSeries 对齐）。 */
+export interface PortfolioMetricTrendSeries {
+  portId: string;
+  portName: string | null;
+  metricCode: string;
+  values: (number | string | null)[];
+}
+
 /** 分组纯函数所需的最小结构。 */
 export interface MetricGroupDef {
   metricCode: string;
+  metricName: string;
   categoryCode: string;
   categoryName: string;
   formatType: MetricFormatType | string;
@@ -71,6 +80,15 @@ export interface MetricCategoryGroup<T extends MetricGroupDef = MetricGroupDef> 
 }
 
 export interface TrendFormatGroup<T extends MetricGroupDef = MetricGroupDef> {
+  formatType: MetricFormatType | string;
+  title: string;
+  metrics: T[];
+}
+
+export interface MetricTrendGroup<T extends MetricGroupDef = MetricGroupDef> {
+  metric: T;
+  metricCode: string;
+  metricName: string;
   formatType: MetricFormatType | string;
   title: string;
   metrics: T[];
@@ -136,6 +154,38 @@ export function groupTrendsByFormatType<T extends MetricGroupDef>(
     group.metrics.push(def);
   }
   return [...groups.values()];
+}
+
+/** 多产品模式：每个选中趋势指标严格生成 1 组（一指标一图），未选中/未配置编码不产生空组。 */
+export function groupTrendsByMetric<T extends MetricGroupDef>(
+  metricDefs: readonly T[],
+  trendCodes: readonly string[],
+): MetricTrendGroup<T>[] {
+  const defByCode = new Map<string, T>();
+  for (const def of metricDefs) {
+    defByCode.set(def.metricCode, def);
+  }
+  const seen = new Set<string>();
+  const groups: MetricTrendGroup<T>[] = [];
+  for (const code of trendCodes) {
+    if (seen.has(code)) {
+      continue;
+    }
+    const def = defByCode.get(code);
+    if (!def) {
+      continue;
+    }
+    seen.add(code);
+    groups.push({
+      metric: def,
+      metricCode: def.metricCode,
+      metricName: def.metricName,
+      formatType: def.formatType,
+      title: def.metricName,
+      metrics: [def],
+    });
+  }
+  return groups;
 }
 
 /** 走势复选框可用性：已勾选展示、trendCapable，且未达 6 个上限。 */

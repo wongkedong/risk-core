@@ -2,8 +2,13 @@ package com.risk.platform.meta;
 
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
+import com.risk.common.RequestContext;
+import com.risk.common.UserPrincipal;
+import com.risk.platform.auth.service.JwtTokenService;
 import com.risk.platform.auth.service.PortfolioAccessPolicy;
 import com.risk.platform.config.GlobalExceptionHandler;
+import com.risk.platform.config.JwtAuthFilter;
+import com.risk.platform.config.JwtProperties;
 import com.risk.platform.meta.controller.MetaController;
 import com.risk.platform.meta.dto.DictItemDto;
 import com.risk.platform.meta.dto.PortfolioItemDto;
@@ -12,6 +17,8 @@ import com.risk.platform.meta.mapper.ck.PortfolioMetaCkMapper;
 import com.risk.platform.meta.mapper.mysql.SysConfigMapper;
 import com.risk.platform.meta.mapper.mysql.SysDictMapper;
 import com.risk.platform.meta.service.MetaService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -58,6 +65,12 @@ class MetaServiceTest {
                 portfolioMetaCkMapper, portfolioAccessPolicy);
         when(sysConfigMapper.findConfigValue("platform_date")).thenReturn("2026-12-31");
         when(sysConfigMapper.findConfigValue("default_date_range_days")).thenReturn("90");
+        RequestContext.set(new UserPrincipal(1L, "tester", "测试用户", "USER", "ALL"));
+    }
+
+    @AfterEach
+    void tearDown() {
+        RequestContext.clear();
     }
 
     @Test
@@ -108,6 +121,55 @@ class MetaServiceTest {
         BizException ex = assertThrows(BizException.class, () -> metaService.updatePlatformDate(null));
         assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
         verify(sysConfigMapper, never()).updateConfigValue("platform_date", null);
+    }
+
+    @Test
+    void updatePlatformDateWithoutLoginThrowsUnauthorized() {
+        RequestContext.clear();
+        BizException ex = assertThrows(BizException.class,
+                () -> metaService.updatePlatformDate(LocalDate.of(2027, 1, 1)));
+        assertEquals(ErrorCode.UNAUTHORIZED, ex.getErrorCode());
+        verify(sysConfigMapper, never()).updateConfigValue("platform_date", "2027-01-01");
+    }
+
+    @Test
+    void putPlatformDateWithLoginPersistsAndInvalidatesCache() throws Exception {
+        JwtProperties properties = new JwtProperties();
+        properties.setSecret("unit-test-jwt-secret-key-0123456789abcdef");
+        properties.setExpirationMinutes(120);
+        JwtTokenService jwtTokenService = new JwtTokenService(properties);
+        String token = jwtTokenService.generateToken(
+                new UserPrincipal(1L, "tester", "测试用户", "ADMIN", "ALL"));
+        when(portfolioMetaCkMapper.findValidPortfolios(any(LocalDate.class)))
+                .thenReturn(List.of(portfolio("P1", "稳健一号", "稳健")));
+        when(portfolioAccessPolicy.filterReadable(anyCollection())).thenReturn(Set.of("P1"));
+        when(sysConfigMapper.updateConfigValue("platform_date", "2027-01-01")).thenReturn(1);
+
+        metaService.listPortfolios(null);
+        verify(portfolioMetaCkMapper, times(1)).findValidPortfolios(any(LocalDate.class));
+
+        ObjectMapper objectMapper = new ObjectMapper()
+                .findAndRegisterModules()
+                .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MetaController(metaService))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setMessageConverters(new org.springframework.http.converter.json
+                        .MappingJackson2HttpMessageConverter(objectMapper))
+                .addFilters(new JwtAuthFilter(jwtTokenService, objectMapper))
+                .build();
+        mockMvc.perform(put("/api/meta/platform-date")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"platformDate\":\"2027-01-01\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("OK"))
+                .andExpect(jsonPath("$.data.platformDate").value("2027-01-01"))
+                .andExpect(jsonPath("$.data.defaultDateRangeDays").value(90));
+
+        verify(sysConfigMapper).updateConfigValue("platform_date", "2027-01-01");
+        metaService.listPortfolios(null);
+        verify(portfolioMetaCkMapper, times(2)).findValidPortfolios(any(LocalDate.class));
+        org.junit.jupiter.api.Assertions.assertNull(RequestContext.get());
     }
 
     @Test

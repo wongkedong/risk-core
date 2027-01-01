@@ -29,6 +29,7 @@ const COLUMNS: ColumnDef[] = [
 ];
 
 const context = useContextStore();
+const multiPortHint = computed(() => context.selectedPortIds.length > 1);
 const penetrateTypes = ref<string[]>([]);
 const penetrateType = ref('');
 const rows = ref<HoldingItemDto[]>([]);
@@ -132,6 +133,12 @@ watch([() => context.selectedPortId, () => context.bizDate], () => {
         <div class="section-subinfo">
           组合 {{ context.selectedPortId || '--' }} · 业务日 {{ context.bizDate || '--' }}
         </div>
+        <div
+          v-if="multiPortHint"
+          class="multi-port-hint"
+        >
+          当前明细按首个选中组合展示
+        </div>
       </div>
       <div class="toolbar">
         <el-select
@@ -220,6 +227,12 @@ watch([() => context.selectedPortId, () => context.bizDate], () => {
 .section-subinfo {
   font-size: 12px;
   color: var(--color-muted);
+}
+
+.multi-port-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b45309;
 }
 
 .toolbar {

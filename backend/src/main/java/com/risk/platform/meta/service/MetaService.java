@@ -6,6 +6,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
+import com.risk.common.RequestContext;
 import com.risk.platform.auth.service.PortfolioAccessPolicy;
 import com.risk.platform.meta.dto.DictItemDto;
 import com.risk.platform.meta.dto.PortfolioItemDto;
@@ -64,6 +65,7 @@ public class MetaService {
     }
 
     public SystemContextDto updatePlatformDate(LocalDate platformDate) {
+        assertPlatformDateWritable();
         if (platformDate == null) {
             throw new BizException(ErrorCode.BAD_REQUEST, "平台日不能为空");
         }
@@ -73,6 +75,16 @@ public class MetaService {
         }
         portfolioCache.invalidateAll();
         return new SystemContextDto(platformDate, currentDefaultDateRangeDays());
+    }
+
+    /**
+     * 平台日写入权限钩子：当前阶段仅要求已登录用户放行，后续接入 ADMIN 角色拦截。
+     */
+    private void assertPlatformDateWritable() {
+        // TODO(auth): 后续管理权限阶段在此校验 ADMIN 角色
+        if (RequestContext.get() == null) {
+            throw new BizException(ErrorCode.UNAUTHORIZED, "未登录");
+        }
     }
 
     public List<DictItemDto> listDictItems(String dictType) {

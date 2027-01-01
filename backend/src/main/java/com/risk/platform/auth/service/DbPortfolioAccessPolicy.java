@@ -49,6 +49,29 @@ public class DbPortfolioAccessPolicy implements PortfolioAccessPolicy {
     }
 
     @Override
+    public void assertCanAccessAll(List<String> portIds) {
+        if (portIds == null || portIds.isEmpty()
+                || portIds.stream().anyMatch(portId -> portId == null || portId.isBlank())) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "请至少选择一个有效组合");
+        }
+        Set<String> distinctPortIds = portIds.stream()
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (distinctPortIds.size() > MAX_BATCH_PORTFOLIOS) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "单次最多支持查询 20 个组合");
+        }
+        UserPrincipal user = requireCurrentUser();
+        if (DATA_SCOPE_ALL.equals(user.dataScope())) {
+            return;
+        }
+        Set<String> readable = readablePortIds(user);
+        for (String portId : distinctPortIds) {
+            if (!readable.contains(portId)) {
+                throw new BizException(ErrorCode.FORBIDDEN, "无权访问目标组合");
+            }
+        }
+    }
+
+    @Override
     public Set<String> filterReadable(Collection<String> portIds) {
         UserPrincipal user = requireCurrentUser();
         if (portIds == null || portIds.isEmpty()) {

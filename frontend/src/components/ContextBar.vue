@@ -3,7 +3,12 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { Refresh } from '@element-plus/icons-vue';
 import { findMenuByPath, type ContextMode } from '@/core/navigation';
-import { useContextStore } from '@/stores/context';
+import { shiftIsoDate, useContextStore } from '@/stores/context';
+
+interface RangeShortcut {
+  text: string;
+  value: () => [Date, Date];
+}
 
 const route = useRoute();
 const context = useContextStore();
@@ -12,9 +17,39 @@ const contextMode = computed<ContextMode>(
   () => findMenuByPath(route.path)?.item.contextMode ?? 'none',
 );
 
-function onSingleDateChange(value: unknown): void {
-  if (typeof value === 'string') {
-    context.setBizDate(value);
+function isoToDate(isoDate: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) {
+    return new Date();
+  }
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+function buildShortcut(text: string, start: string, end: string): RangeShortcut {
+  return {
+    text,
+    value: () => [isoToDate(start), isoToDate(end)],
+  };
+}
+
+const rangeShortcuts = computed<RangeShortcut[]>(() => {
+  const anchor = context.platformDate || context.dateRange[1];
+  if (!anchor) {
+    return [];
+  }
+  const yearStart = `${anchor.slice(0, 4)}-01-01`;
+  return [
+    buildShortcut('当日', anchor, anchor),
+    buildShortcut('近7日', shiftIsoDate(anchor, -6), anchor),
+    buildShortcut('近1月', shiftIsoDate(anchor, -30), anchor),
+    buildShortcut('近3月', shiftIsoDate(anchor, -90), anchor),
+    buildShortcut('今年以来', yearStart, anchor),
+  ];
+});
+
+function onPortsChange(value: unknown): void {
+  if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
+    context.setSelectedPortIds(value as string[]);
   }
 }
 
@@ -42,11 +77,16 @@ async function handleRefresh(): Promise<void> {
     <div class="context-field">
       <span class="context-label">组合</span>
       <el-select
-        v-model="context.selectedPortId"
+        :model-value="context.selectedPortIds"
+        multiple
         filterable
+        collapse-tags
+        collapse-tags-tooltip
+        :multiple-limit="20"
         size="small"
-        placeholder="选择组合"
+        placeholder="选择组合（最多 20 个）"
         class="context-portfolio"
+        @update:model-value="onPortsChange"
       >
         <el-option
           v-for="item in context.portfolios"
@@ -57,27 +97,8 @@ async function handleRefresh(): Promise<void> {
       </el-select>
     </div>
 
-    <div
-      v-if="contextMode === 'portfolio-date'"
-      class="context-field"
-    >
-      <span class="context-label">业务日</span>
-      <el-date-picker
-        :model-value="context.bizDate"
-        type="date"
-        size="small"
-        value-format="YYYY-MM-DD"
-        placeholder="选择业务日"
-        class="context-date"
-        @update:model-value="onSingleDateChange"
-      />
-    </div>
-
-    <div
-      v-else-if="contextMode === 'portfolio-range'"
-      class="context-field"
-    >
-      <span class="context-label">交易区间</span>
+    <div class="context-field">
+      <span class="context-label">时间段</span>
       <el-date-picker
         :model-value="context.dateRange"
         type="daterange"
@@ -86,6 +107,8 @@ async function handleRefresh(): Promise<void> {
         range-separator="至"
         start-placeholder="开始日期"
         end-placeholder="结束日期"
+        unlink-panels
+        :shortcuts="rangeShortcuts"
         class="context-range"
         @update:model-value="onRangeChange"
       />
@@ -127,14 +150,10 @@ async function handleRefresh(): Promise<void> {
 }
 
 .context-portfolio {
-  width: 240px;
-}
-
-.context-date {
-  width: 160px;
+  width: 320px;
 }
 
 .context-range {
-  width: 240px;
+  width: 260px;
 }
 </style>

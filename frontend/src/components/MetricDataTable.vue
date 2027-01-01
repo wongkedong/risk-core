@@ -1,0 +1,196 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { Download } from '@element-plus/icons-vue';
+import { formatDate, formatMetricValue } from '@/core/format';
+import type { MetricDefDto } from '@/core/metricGrouping';
+
+interface MetricValueCell {
+  metricCode: string;
+  numericValue: number | string | null;
+  textValue: string | null;
+}
+
+interface OverviewMetricRow {
+  portId: string;
+  portName: string | null;
+  bizDate: string | null;
+  items: MetricValueCell[];
+}
+
+const props = withDefaults(defineProps<{
+  catalog: MetricDefDto[];
+  selectedCodes: string[];
+  rows: OverviewMetricRow[];
+  total: number;
+  page: number;
+  size: number;
+  showDateColumn?: boolean;
+  loading?: boolean;
+}>(), {
+  showDateColumn: true,
+  loading: false,
+});
+
+const emit = defineEmits<{
+  'update:page': [page: number];
+  'update:size': [size: number];
+  exportCsv: [];
+}>();
+
+const PAGE_SIZES = [20, 50, 100, 200];
+const NUMERIC_FORMATS = new Set(['NAV', 'AMOUNT', 'NUMBER', 'RATIO', 'PERCENT']);
+
+const columns = computed<MetricDefDto[]>(() => {
+  const byCode = new Map(props.catalog.map((def) => [def.metricCode, def]));
+  const result: MetricDefDto[] = [];
+  for (const code of props.selectedCodes) {
+    const def = byCode.get(code);
+    if (def) {
+      result.push(def);
+    }
+  }
+  return result;
+});
+
+function isNumeric(def: MetricDefDto): boolean {
+  return NUMERIC_FORMATS.has(def.formatType);
+}
+
+function cellText(row: OverviewMetricRow, def: MetricDefDto): string {
+  const item = row.items?.find((entry) => entry.metricCode === def.metricCode);
+  return formatMetricValue(
+    item?.numericValue ?? null,
+    item?.textValue ?? null,
+    def.formatType,
+    def.decimalPlaces,
+    def.unit,
+  );
+}
+
+function handleCurrentChange(nextPage: number): void {
+  emit('update:page', nextPage);
+}
+
+function handleSizeChange(nextSize: number): void {
+  emit('update:size', nextSize);
+}
+</script>
+
+<template>
+  <div class="metric-table">
+    <div class="table-toolbar">
+      <span class="table-summary">共 {{ total }} 条记录</span>
+      <el-button
+        size="small"
+        :icon="Download"
+        :disabled="rows.length === 0"
+        @click="emit('exportCsv')"
+      >
+        导出 CSV
+      </el-button>
+    </div>
+
+    <el-table
+      v-loading="loading"
+      :data="rows"
+      border
+      stripe
+      size="small"
+      empty-text="暂无数据"
+    >
+      <el-table-column
+        label="产品名称"
+        fixed="left"
+        min-width="180"
+      >
+        <template #default="scope">
+          <div class="port-cell">
+            <span class="port-name">{{ scope.row.portName || scope.row.portId }}</span>
+            <span class="port-id">{{ scope.row.portId }}</span>
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-if="showDateColumn"
+        label="统计日期"
+        fixed="left"
+        width="120"
+      >
+        <template #default="scope">
+          <span class="tabular-nums">{{ formatDate(scope.row.bizDate) }}</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        v-for="def in columns"
+        :key="def.metricCode"
+        :label="def.metricName"
+        :align="isNumeric(def) ? 'right' : 'left'"
+        min-width="130"
+      >
+        <template #default="scope">
+          <span :class="{ 'tabular-nums': isNumeric(def) }">
+            {{ cellText(scope.row, def) }}
+          </span>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div class="pagination-wrap">
+      <el-pagination
+        :current-page="page"
+        :page-size="size"
+        :page-sizes="PAGE_SIZES"
+        :total="total"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="handleCurrentChange"
+        @size-change="handleSizeChange"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.metric-table {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+}
+
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.table-summary {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.port-cell {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+.port-name {
+  color: var(--color-ink);
+}
+
+.port-id {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.pagination-wrap {
+  display: flex;
+  justify-content: flex-end;
+}
+</style>

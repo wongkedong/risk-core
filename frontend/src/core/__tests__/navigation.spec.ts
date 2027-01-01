@@ -26,13 +26,13 @@ describe('core/navigation 声明式导航注册表', () => {
         key: 'overview',
         label: '产品总览',
         path: '/portfolio/overview',
-        contextMode: 'portfolio-date',
+        contextMode: 'portfolio-range',
       },
       {
         key: 'holding',
         label: '持仓分析',
         path: '/portfolio/holding',
-        contextMode: 'portfolio-date',
+        contextMode: 'portfolio-range',
       },
       {
         key: 'trade',
