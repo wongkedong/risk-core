@@ -1,23 +1,21 @@
-import type { NumericInput } from '@/core/format';
+import type { MetricTrendSeries, MetricValueItem } from '@/core/metricGrouping';
 
-/** 产品总览单日指标 DTO（与 OverviewSummaryDto 1:1 对齐）。 */
-export interface OverviewSummaryDto {
+export type { MetricTrendSeries, MetricValueItem };
+
+/** 模板驱动产品总览快照响应（与 OverviewSnapshotDto 1:1 对齐）。 */
+export interface OverviewSnapshotDto {
   portId: string;
-  validDate: string | null;
-  nav: NumericInput;
-  ljNav: NumericInput;
-  netAsset: NumericInput;
-  totalAsset: NumericInput;
-  totalLiability: NumericInput;
-  shares: NumericInput;
-  leverRatio: NumericInput;
-  ccy: string | null;
+  bizDate: string;
+  templateId: number | null;
+  items: MetricValueItem[];
 }
 
-/** 净值序列单点 DTO（与 NavPointDto 1:1 对齐）。 */
-export interface NavPointDto {
-  validDate: string | null;
-  nav: NumericInput;
-  ljNav: NumericInput;
-  netAsset: NumericInput;
+/** 多指标区间走势响应（与 OverviewTrendDto 1:1 对齐）。 */
+export interface OverviewTrendDto {
+  portId: string;
+  startDate: string;
+  endDate: string;
+  templateId: number | null;
+  dates: string[];
+  series: MetricTrendSeries[];
 }

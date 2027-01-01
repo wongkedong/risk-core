@@ -3,7 +3,7 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.risk.analytics.overview.mapper.ck.OverviewCkMapper">
 
-    <resultMap id="overviewSummaryResultMap" type="com.risk.analytics.overview.dto.OverviewSummaryDto">
+    <resultMap id="valSummaryResultMap" type="com.risk.analytics.overview.dto.ValSummaryRow">
         <result property="portId" column="PORT_ID"/>
         <result property="validDate" column="VALID_DATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
         <result property="nav" column="NAV"/>
@@ -13,27 +13,20 @@
         <result property="totalLiability" column="TOTAL_LIABILITY"/>
         <result property="shares" column="SHARES"/>
         <result property="leverRatio" column="LEVER_RATIO"/>
-        <result property="ccy" column="CCY"/>
     </resultMap>
 
-    <resultMap id="navPointResultMap" type="com.risk.analytics.overview.dto.NavPointDto">
-        <result property="validDate" column="VALID_DATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
-        <result property="nav" column="NAV"/>
-        <result property="ljNav" column="LJ_NAV"/>
-        <result property="netAsset" column="NET_ASSET"/>
-    </resultMap>
-
-    <select id="findSummary" resultMap="overviewSummaryResultMap">
+    <select id="selectSummary" resultMap="valSummaryResultMap">
         SELECT PORT_ID, VALID_DATE, NAV, LJ_NAV, NET_ASSET, TOTAL_ASSET,
-               LIABILITY AS TOTAL_LIABILITY, SHARES, LEVER_RATIO, '' AS CCY
+               LIABILITY AS TOTAL_LIABILITY, SHARES, LEVER_RATIO
         FROM dwd_val_summary
         WHERE PORT_ID = #{portId}
           AND VALID_DATE = #{bizDate}
         LIMIT 1
     </select>
 
-    <select id="findNavSeries" resultMap="navPointResultMap">
-        SELECT VALID_DATE, NAV, LJ_NAV, NET_ASSET
+    <select id="selectValSeries" resultMap="valSummaryResultMap">
+        SELECT PORT_ID, VALID_DATE, NAV, LJ_NAV, NET_ASSET, TOTAL_ASSET,
+               LIABILITY AS TOTAL_LIABILITY, SHARES, LEVER_RATIO
         FROM dwd_val_summary
         WHERE PORT_ID = #{portId}
           AND VALID_DATE &gt;= #{startDate}

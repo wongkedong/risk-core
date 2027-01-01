@@ -3,17 +3,14 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppShell from '@/components/AppShell.vue';
 import { getDefaultHomePath, getMenuGroups } from '@/core/navigation';
 import LoginPage from '@/features/auth/LoginPage.vue';
-import HoldingPage from '@/features/holding/HoldingPage.vue';
-import OverviewPage from '@/features/overview/OverviewPage.vue';
-import TradePage from '@/features/trade/TradePage.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useContextStore } from '@/stores/context';
 
-/** 菜单项 key -> 业务页面组件；新增子菜单时只需在此注册对应页面。 */
-const MENU_COMPONENTS: Record<string, Component> = {
-  overview: OverviewPage,
-  holding: HoldingPage,
-  trade: TradePage,
+/** 菜单项 key -> 业务页面懒加载函数；新增子菜单时只需在此注册对应页面。 */
+const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
+  overview: () => import('@/features/overview/OverviewPage.vue'),
+  holding: () => import('@/features/holding/HoldingPage.vue'),
+  trade: () => import('@/features/trade/TradePage.vue'),
 };
 
 const menuRoutes: RouteRecordRaw[] = getMenuGroups().flatMap((group) =>

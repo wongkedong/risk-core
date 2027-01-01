@@ -1,7 +1,7 @@
 package com.risk.analytics.overview.controller;
 
-import com.risk.analytics.overview.dto.NavPointDto;
-import com.risk.analytics.overview.dto.OverviewSummaryDto;
+import com.risk.analytics.overview.dto.OverviewSnapshotDto;
+import com.risk.analytics.overview.dto.OverviewTrendDto;
 import com.risk.analytics.overview.service.OverviewService;
 import com.risk.common.Result;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -11,10 +11,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
-import java.util.List;
 
 /**
- * 产品总览接口：/api/analytics/overview/**。
+ * 产品总览模板驱动接口：/api/analytics/overview/**。
  */
 @RestController
 @RequestMapping("/api/analytics/overview")
@@ -27,17 +26,19 @@ public class OverviewController {
     }
 
     @GetMapping("/summary")
-    public Result<OverviewSummaryDto> getSummary(
+    public Result<OverviewSnapshotDto> getSummary(
             @RequestParam("portId") String portId,
-            @RequestParam("bizDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate bizDate) {
-        return Result.ok(overviewService.getSummary(portId, bizDate));
+            @RequestParam("bizDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate bizDate,
+            @RequestParam(value = "templateId", required = false) Long templateId) {
+        return Result.ok(overviewService.getSummary(portId, bizDate, templateId));
     }
 
-    @GetMapping("/nav-series")
-    public Result<List<NavPointDto>> getNavSeries(
+    @GetMapping("/trends")
+    public Result<OverviewTrendDto> getTrends(
             @RequestParam("portId") String portId,
             @RequestParam("startDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam("endDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
-        return Result.ok(overviewService.getNavSeries(portId, startDate, endDate));
+            @RequestParam("endDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "templateId", required = false) Long templateId) {
+        return Result.ok(overviewService.getTrends(portId, startDate, endDate, templateId));
     }
 }

@@ -1,21 +1,23 @@
 import { http } from '@/core/http';
-import type { NavPointDto, OverviewSummaryDto } from './types';
+import type { OverviewSnapshotDto, OverviewTrendDto } from './types';
 
 export function fetchOverviewSummary(
   portId: string,
   bizDate: string,
-): Promise<OverviewSummaryDto | null> {
-  return http.get<OverviewSummaryDto | null>('/analytics/overview/summary', {
-    params: { portId, bizDate },
+  templateId: number | null,
+): Promise<OverviewSnapshotDto | null> {
+  return http.get<OverviewSnapshotDto | null>('/analytics/overview/summary', {
+    params: { portId, bizDate, templateId },
   });
 }
 
-export function fetchNavSeries(
+export function fetchOverviewTrends(
   portId: string,
   startDate: string,
   endDate: string,
-): Promise<NavPointDto[]> {
-  return http.get<NavPointDto[]>('/analytics/overview/nav-series', {
-    params: { portId, startDate, endDate },
+  templateId: number | null,
+): Promise<OverviewTrendDto | null> {
+  return http.get<OverviewTrendDto | null>('/analytics/overview/trends', {
+    params: { portId, startDate, endDate, templateId },
   });
 }

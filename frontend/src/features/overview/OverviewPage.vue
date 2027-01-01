@@ -1,133 +1,144 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import * as echarts from 'echarts';
-import type { ECharts } from 'echarts';
-import MetricCard from '@/components/MetricCard.vue';
-import { formatMoney, formatNav, formatRatio, formatText } from '@/core/format';
+import { computed, onMounted, ref, watch } from 'vue';
+import MetricSectionGrid from '@/components/MetricSectionGrid.vue';
+import MetricTemplateBar from '@/components/MetricTemplateBar.vue';
+import MetricTemplateModal from '@/components/MetricTemplateModal.vue';
+import MetricTrendPanel from '@/components/MetricTrendPanel.vue';
+import type {
+  MetricTrendSeries,
+  MetricValueItem,
+  RangeKey,
+  SaveMetricTemplatePayload,
+} from '@/core/metricGrouping';
 import { shiftIsoDate, useContextStore } from '@/stores/context';
-import { fetchNavSeries, fetchOverviewSummary } from './api';
-import { buildNavChartOption } from './navChartOption';
-import type { NavPointDto, OverviewSummaryDto } from './types';
+import { useMetricStore } from '@/stores/metric';
+import { fetchOverviewSummary, fetchOverviewTrends } from './api';
+import type { OverviewSnapshotDto } from './types';
 
-type RangeMode = '1M' | '3M' | '1Y' | 'custom';
-const RANGE_DAYS: Record<Exclude<RangeMode, 'custom'>, number> = {
-  '1M': 30,
-  '3M': 90,
-  '1Y': 365,
+const MODULE_KEY = 'overview';
+const RANGE_DAYS: Record<Exclude<RangeKey, 'YTD'>, number> = {
+  '1M': 30, '3M': 90, '6M': 180, '1Y': 365,
 };
-const RANGE_OPTIONS: RangeMode[] = ['1M', '3M', '1Y', 'custom'];
 
 const context = useContextStore();
-const summary = ref<OverviewSummaryDto | null>(null);
-const navPoints = ref<NavPointDto[]>([]);
+const metricStore = useMetricStore();
+const bucket = computed(() => metricStore.getBucket(MODULE_KEY));
+const catalog = computed(() => bucket.value.catalog);
+const templates = computed(() => bucket.value.templates);
+const activeTemplateId = computed(() => bucket.value.activeTemplateId);
+const activeTemplate = computed(() => metricStore.activeTemplate(MODULE_KEY));
+const trendCodes = computed(() => activeTemplate.value?.trendMetricCodes ?? []);
+
+const items = ref<MetricValueItem[]>([]);
+const dates = ref<string[]>([]);
+const series = ref<MetricTrendSeries[]>([]);
 const loading = ref(false);
-const chartLoading = ref(false);
-const rangeMode = ref<RangeMode>('3M');
-const customRange = ref<[string, string]>(['', '']);
-const chartEl = ref<HTMLDivElement | null>(null);
-let chart: ECharts | null = null;
+const trendLoading = ref(false);
+const rangeKey = ref<RangeKey>('3M');
+const modalVisible = ref(false);
+const saving = ref(false);
+let requestSeq = 0;
 
-const activeRange = computed<[string, string]>(() => {
-  if (rangeMode.value === 'custom') {
-    return customRange.value;
-  }
-  const end = context.bizDate;
-  return [shiftIsoDate(end, -RANGE_DAYS[rangeMode.value]), end];
-});
-
-const metrics = computed(() => {
-  const item = summary.value;
-  return [
-    { label: '单位净值', value: formatNav(item?.nav), hint: '' },
-    { label: '累计净值', value: formatNav(item?.ljNav), hint: '' },
-    { label: '资产净值', value: formatMoney(item?.netAsset), hint: formatText(item?.ccy) },
-    { label: '资产总值', value: formatMoney(item?.totalAsset), hint: formatText(item?.ccy) },
-    { label: '总负债', value: formatMoney(item?.totalLiability), hint: formatText(item?.ccy) },
-    { label: '总份额', value: formatMoney(item?.shares), hint: '' },
-    { label: '杠杆率', value: formatRatio(item?.leverRatio), hint: '' },
-    { label: '币种', value: formatText(item?.ccy), hint: '' },
-  ];
-});
-
-async function loadSummary(): Promise<void> {
-  const { selectedPortId: portId, bizDate } = context;
-  if (!portId || !bizDate) {
-    summary.value = null;
-    return;
-  }
-  loading.value = true;
-  try {
-    summary.value = await fetchOverviewSummary(portId, bizDate);
-  } finally {
-    loading.value = false;
-  }
+function rangeStart(bizDate: string, key: RangeKey): string {
+  return key === 'YTD' ? `${bizDate.slice(0, 4)}-01-01` : shiftIsoDate(bizDate, -RANGE_DAYS[key]);
 }
 
-async function loadNavSeries(): Promise<void> {
-  const [startDate, endDate] = activeRange.value;
+function resetData(): void {
+  items.value = [];
+  dates.value = [];
+  series.value = [];
+}
+
+async function loadData(): Promise<void> {
+  const seq = ++requestSeq;
   const portId = context.selectedPortId;
-  if (!portId || !startDate || !endDate) {
-    navPoints.value = [];
+  const bizDate = context.bizDate;
+  const tpl = activeTemplate.value;
+  if (!portId || !bizDate || !tpl) {
+    resetData();
+    loading.value = false;
+    trendLoading.value = false;
     return;
   }
-  chartLoading.value = true;
+  const templateId = tpl.id;
+  const hasTrends = tpl.trendMetricCodes.length > 0;
+  loading.value = true;
+  trendLoading.value = hasTrends;
   try {
-    navPoints.value = await fetchNavSeries(portId, startDate, endDate);
+    const snapshot: OverviewSnapshotDto | null = await fetchOverviewSummary(portId, bizDate, templateId);
+    if (seq !== requestSeq) return;
+    items.value = snapshot?.items ?? [];
   } finally {
-    chartLoading.value = false;
+    if (seq === requestSeq) loading.value = false;
+  }
+  if (!hasTrends) {
+    dates.value = [];
+    series.value = [];
+    if (seq === requestSeq) trendLoading.value = false;
+    return;
+  }
+  const startDate = rangeStart(bizDate, rangeKey.value);
+  if (!startDate) {
+    dates.value = [];
+    series.value = [];
+    if (seq === requestSeq) trendLoading.value = false;
+    return;
+  }
+  try {
+    const trend = await fetchOverviewTrends(portId, startDate, bizDate, templateId);
+    if (seq !== requestSeq) return;
+    dates.value = trend?.dates ?? [];
+    series.value = trend?.series ?? [];
+  } finally {
+    if (seq === requestSeq) trendLoading.value = false;
   }
 }
 
-function applyChartOption(): void {
-  chart?.setOption(buildNavChartOption(navPoints.value), true);
+function handleChangeRange(key: RangeKey): void {
+  rangeKey.value = key;
+  void loadData();
 }
 
-function handleResize(): void {
-  chart?.resize();
-}
-
-function setRangeMode(mode: RangeMode): void {
-  rangeMode.value = mode;
-  if (mode === 'custom' && (!customRange.value[0] || !customRange.value[1])) {
-    const end = context.bizDate || '';
-    customRange.value = [shiftIsoDate(end, -180), end];
-  }
-  void loadNavSeries();
-}
-
-function onCustomRangeChange(value: unknown): void {
-  if (
-    Array.isArray(value)
-    && value.length === 2
-    && typeof value[0] === 'string'
-    && typeof value[1] === 'string'
-  ) {
-    customRange.value = [value[0], value[1]];
-    void loadNavSeries();
+async function runSaving(action: () => Promise<unknown>, closeModal = false): Promise<void> {
+  saving.value = true;
+  try {
+    await action();
+    if (closeModal) modalVisible.value = false;
+  } finally {
+    saving.value = false;
   }
 }
 
-watch([() => context.selectedPortId, () => context.bizDate], () => {
-  void loadSummary();
-  void loadNavSeries();
+function handleCreate(payload: SaveMetricTemplatePayload): Promise<void> {
+  return runSaving(() => metricStore.createTemplate(MODULE_KEY, payload), true);
+}
+
+function handleUpdate(id: number, payload: SaveMetricTemplatePayload): Promise<void> {
+  return runSaving(() => metricStore.updateTemplate(MODULE_KEY, id, payload), true);
+}
+
+function handleCopy(id: number, templateName: string): Promise<void> {
+  return runSaving(() => metricStore.copyTemplate(MODULE_KEY, id, templateName));
+}
+
+function handleDelete(id: number): Promise<void> {
+  return metricStore.deleteTemplate(MODULE_KEY, id);
+}
+
+function handleSetDefault(id: number): Promise<void> {
+  return metricStore.setDefaultTemplate(MODULE_KEY, id);
+}
+
+watch([() => context.selectedPortId, () => context.bizDate, activeTemplateId, activeTemplate], () => {
+  void loadData();
 }, { immediate: true });
 
-watch(navPoints, () => {
-  void nextTick(applyChartOption);
-});
-
-onMounted(() => {
-  if (chartEl.value) {
-    chart = echarts.init(chartEl.value);
-    applyChartOption();
+onMounted(async () => {
+  try {
+    await metricStore.ensureLoaded(MODULE_KEY);
+  } catch {
+    // core/http.ts 已统一提示错误
   }
-  window.addEventListener('resize', handleResize);
-});
-
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize);
-  chart?.dispose();
-  chart = null;
 });
 </script>
 
@@ -142,68 +153,46 @@ onUnmounted(() => {
           组合 {{ context.selectedPortId || '--' }} · 业务日 {{ context.bizDate || '--' }}
         </div>
       </div>
-      <div class="range-controls">
-        <el-button
-          v-for="mode in RANGE_OPTIONS"
-          :key="mode"
-          size="small"
-          :type="rangeMode === mode ? 'primary' : 'default'"
-          @click="setRangeMode(mode)"
-        >
-          {{ mode === 'custom' ? '自定义' : `近${mode}` }}
-        </el-button>
-        <el-date-picker
-          v-if="rangeMode === 'custom'"
-          :model-value="customRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          size="small"
-          class="custom-range"
-          @update:model-value="onCustomRangeChange"
-        />
-      </div>
-    </div>
-
-    <div
-      v-loading="loading"
-      class="metrics-grid"
-    >
-      <MetricCard
-        v-for="metric in metrics"
-        :key="metric.label"
-        :label="metric.label"
-        :value="metric.value"
-        :hint="metric.hint"
+      <MetricTemplateBar
+        :templates="templates"
+        :active-template-id="activeTemplateId"
+        :loading="bucket.loading"
+        @select="metricStore.selectTemplate(MODULE_KEY, $event)"
+        @open-modal="modalVisible = true"
       />
     </div>
-    <div
-      v-if="!summary && !loading"
-      class="empty-hint"
-    >
-      当日暂无估值汇总数据
-    </div>
 
-    <div class="chart-card">
-      <div class="chart-title">
-        净值走势
-      </div>
-      <div class="chart-wrap">
-        <div
-          ref="chartEl"
-          v-loading="chartLoading"
-          class="nav-chart"
-        />
-        <div
-          v-if="navPoints.length === 0 && !chartLoading"
-          class="chart-empty"
-        >
-          区间内暂无净值数据
-        </div>
-      </div>
-    </div>
+    <MetricSectionGrid
+      :catalog="catalog"
+      :selected-codes="activeTemplate?.metricCodes ?? []"
+      :values="items"
+      :loading="loading"
+    />
+
+    <MetricTrendPanel
+      v-if="trendCodes.length > 0"
+      :catalog="catalog"
+      :trend-codes="trendCodes"
+      :dates="dates"
+      :series="series"
+      :range-key="rangeKey"
+      :loading="trendLoading"
+      @change-range="handleChangeRange"
+    />
+
+    <MetricTemplateModal
+      v-model:visible="modalVisible"
+      :catalog="catalog"
+      :templates="templates"
+      :active-template-id="activeTemplateId"
+      :saving="saving"
+      :module-key="MODULE_KEY"
+      @create="handleCreate"
+      @update="handleUpdate"
+      @delete="handleDelete"
+      @copy="handleCopy"
+      @set-default="handleSetDefault"
+    />
   </div>
 </template>
 
@@ -229,71 +218,8 @@ onUnmounted(() => {
   color: var(--color-ink);
 }
 
-.section-subinfo {
+.section-subtab {
   font-size: 12px;
   color: var(--color-muted);
-}
-
-.range-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.custom-range {
-  width: 240px;
-}
-
-.metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.empty-hint {
-  margin-top: -6px;
-  font-size: 12px;
-  color: var(--color-muted);
-}
-
-.chart-card {
-  padding: 16px 18px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: 6px;
-}
-
-.chart-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-ink);
-  margin-bottom: 12px;
-}
-
-.chart-wrap {
-  position: relative;
-}
-
-.nav-chart {
-  width: 100%;
-  height: 320px;
-}
-
-.chart-empty {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  color: var(--color-muted);
-  pointer-events: none;
-}
-
-@media (max-width: 960px) {
-  .metrics-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 </style>

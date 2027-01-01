@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.platform.metric.mapper.mysql.MetricTemplateMapper">
+
+    <resultMap id="userMetricTemplateResultMap" type="com.risk.platform.metric.entity.UserMetricTemplateEntity">
+        <id property="id" column="id"/>
+        <result property="moduleKey" column="module_key"/>
+        <result property="templateName" column="template_name"/>
+        <result property="scope" column="scope"/>
+        <result property="ownerUserId" column="owner_user_id"/>
+        <result property="isSystemDefault" column="is_system_default"/>
+        <result property="metricCodesJson" column="metric_codes_json"/>
+        <result property="trendMetricCodesJson" column="trend_metric_codes_json"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findVisibleTemplates" resultMap="userMetricTemplateResultMap">
+        SELECT id, module_key, template_name, scope, owner_user_id, is_system_default,
+               metric_codes_json, trend_metric_codes_json, created_at, updated_at
+        FROM user_metric_template
+        WHERE module_key = #{moduleKey}
+          AND (scope = 'SYSTEM' OR (scope = 'PRIVATE' AND owner_user_id = #{userId}))
+        ORDER BY id ASC
+    </select>
+
+    <select id="findById" resultMap="userMetricTemplateResultMap">
+        SELECT id, module_key, template_name, scope, owner_user_id, is_system_default,
+               metric_codes_json, trend_metric_codes_json, created_at, updated_at
+        FROM user_metric_template
+        WHERE id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="findDefaultTemplateId" resultType="java.lang.Long">
+        SELECT template_id
+        FROM user_metric_template_default
+        WHERE user_id = #{userId}
+          AND module_key = #{moduleKey}
+        LIMIT 1
+    </select>
+
+    <insert id="insertTemplate" parameterType="com.risk.platform.metric.entity.UserMetricTemplateEntity"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO user_metric_template
+          (module_key, template_name, scope, owner_user_id, is_system_default,
+           metric_codes_json, trend_metric_codes_json)
+        VALUES
+          (#{moduleKey}, #{templateName}, #{scope}, #{ownerUserId}, #{isSystemDefault},
+           #{metricCodesJson}, #{trendMetricCodesJson})
+    </insert>
+
+    <update id="updateTemplate" parameterType="com.risk.platform.metric.entity.UserMetricTemplateEntity">
+        UPDATE user_metric_template
+        SET template_name = #{templateName},
+            metric_codes_json = #{metricCodesJson},
+            trend_metric_codes_json = #{trendMetricCodesJson}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteTemplate">
+        DELETE FROM user_metric_template WHERE id = #{id}
+    </delete>
+
+    <insert id="upsertDefault">
+        INSERT INTO user_metric_template_default (user_id, module_key, template_id)
+        VALUES (#{userId}, #{moduleKey}, #{templateId})
+        ON DUPLICATE KEY UPDATE template_id = VALUES(template_id), updated_at = CURRENT_TIMESTAMP
+    </insert>
+
+    <delete id="deleteDefaultByTemplateId">
+        DELETE FROM user_metric_template_default WHERE template_id = #{templateId}
+    </delete>
+</mapper>

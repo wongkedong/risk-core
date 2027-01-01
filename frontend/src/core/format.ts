@@ -62,6 +62,55 @@ export function formatText(val: string | null | undefined): string {
   return trimmed === '' ? EMPTY : trimmed;
 }
 
+/** 指标展示格式类型（与后端 meta_metric.format_type 对齐）。 */
+export type MetricFormatType =
+  | 'TEXT'
+  | 'DATE'
+  | 'NAV'
+  | 'AMOUNT'
+  | 'NUMBER'
+  | 'RATIO'
+  | 'PERCENT';
+
+/** 按 formatType 分发格式化，空值与非法值统一返回 "--"。 */
+export function formatMetricValue(
+  numericVal: NumericInput,
+  textVal: string | null | undefined,
+  formatType: MetricFormatType | string | null | undefined,
+  decimalPlaces = 2,
+  unit = '',
+): string {
+  switch (formatType) {
+    case 'TEXT':
+      return formatText(textVal);
+    case 'DATE':
+      return formatDate(textVal);
+    case 'NAV':
+    case 'AMOUNT':
+    case 'NUMBER':
+      return appendUnit(formatNumber(numericVal, decimalPlaces), unit);
+    case 'RATIO':
+      return formatRatio(numericVal, false);
+    case 'PERCENT':
+      return formatRatio(numericVal, true);
+    default: {
+      const text = formatText(textVal);
+      if (text !== EMPTY) {
+        return text;
+      }
+      return appendUnit(formatNumber(numericVal, decimalPlaces), unit);
+    }
+  }
+}
+
+function appendUnit(formatted: string, unit: string): string {
+  const trimmed = unit.trim();
+  if (formatted === EMPTY || trimmed === '') {
+    return formatted;
+  }
+  return `${formatted} ${trimmed}`;
+}
+
 /** 日期规范化为 YYYY-MM-DD，非法或空值返回 "--"。 */
 export function formatDate(val: string | null | undefined): string {
   const text = formatText(val);

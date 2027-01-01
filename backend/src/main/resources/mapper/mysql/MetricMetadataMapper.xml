@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.platform.metric.mapper.mysql.MetricMetadataMapper">
+
+    <resultMap id="metaMetricResultMap" type="com.risk.platform.metric.entity.MetaMetricEntity">
+        <id property="metricCode" column="metric_code"/>
+        <result property="metricName" column="metric_name"/>
+        <result property="categoryCode" column="category_code"/>
+        <result property="categoryName" column="category_name"/>
+        <result property="sourceGroup" column="source_group"/>
+        <result property="formatType" column="format_type"/>
+        <result property="decimalPlaces" column="decimal_places"/>
+        <result property="unit" column="unit"/>
+        <result property="trendCapable" column="trend_capable"/>
+        <result property="description" column="description"/>
+        <result property="status" column="status"/>
+        <result property="defaultVisible" column="default_visible"/>
+        <result property="defaultTrend" column="default_trend"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="enabled" column="enabled"/>
+    </resultMap>
+
+    <select id="findEnabledByModule" resultMap="metaMetricResultMap">
+        SELECT m.metric_code, m.metric_name, m.category_code, m.category_name,
+               m.source_group, m.format_type, m.decimal_places, m.unit,
+               m.trend_capable, m.description, m.status,
+               mm.default_visible, mm.default_trend, mm.sort_order, mm.enabled
+        FROM meta_metric m
+        INNER JOIN meta_module_metric mm ON mm.metric_code = m.metric_code
+        WHERE mm.module_key = #{moduleKey}
+          AND mm.enabled = 1
+          AND m.status = 1
+        ORDER BY mm.sort_order ASC, m.metric_code ASC
+    </select>
+</mapper>

@@ -4,9 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * 产品总览单日指标 DTO（对应 dwd_val_summary）。
+ * dwd_val_summary 白名单行映射 DTO（全 BigDecimal，零浮点）。
  */
-public class OverviewSummaryDto {
+public class ValSummaryRow {
 
     private String portId;
     private LocalDate validDate;
@@ -17,7 +17,6 @@ public class OverviewSummaryDto {
     private BigDecimal totalLiability;
     private BigDecimal shares;
     private BigDecimal leverRatio;
-    private String ccy;
 
     public String getPortId() {
         return portId;
@@ -89,13 +88,5 @@ public class OverviewSummaryDto {
 
     public void setLeverRatio(BigDecimal leverRatio) {
         this.leverRatio = leverRatio;
-    }
-
-    public String getCcy() {
-        return ccy;
-    }
-
-    public void setCcy(String ccy) {
-        this.ccy = ccy;
     }
 }
