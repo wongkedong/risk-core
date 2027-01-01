@@ -9,7 +9,6 @@ import {
   type MetricDefDto,
   type MetricTrendSeries,
   type PortfolioMetricTrendSeries,
-  type RangeKey,
 } from '@/core/metricGrouping';
 
 type SeriesInput = MetricTrendSeries | PortfolioMetricTrendSeries;
@@ -34,22 +33,11 @@ const props = withDefaults(defineProps<{
   dates: string[];
   series: SeriesInput[];
   portfolioCount?: number;
-  rangeKey?: RangeKey | null;
   loading?: boolean;
 }>(), {
   portfolioCount: 1,
-  rangeKey: null,
   loading: false,
 });
-
-const emit = defineEmits<{
-  changeRange: [key: RangeKey];
-}>();
-
-const RANGE_KEYS: RangeKey[] = ['1M', '3M', '6M', '1Y', 'YTD'];
-const RANGE_LABELS: Record<RangeKey, string> = {
-  '1M': '近1月', '3M': '近3月', '6M': '近6月', '1Y': '近1年', YTD: '今年以来',
-};
 
 function seriesPortLabel(item: SeriesInput, fallback: string): string {
   if ('portName' in item && item.portName) return item.portName;
@@ -194,22 +182,6 @@ onUnmounted(() => {
     class="trend-panel"
   >
     <div
-      v-if="rangeKey"
-      class="trend-head"
-    >
-      <div class="range-buttons">
-        <el-button
-          v-for="key in RANGE_KEYS"
-          :key="key"
-          size="small"
-          :type="rangeKey === key ? 'primary' : 'default'"
-          @click="emit('changeRange', key)"
-        >
-          {{ RANGE_LABELS[key] }}
-        </el-button>
-      </div>
-    </div>
-    <div
       class="trend-groups"
       :class="{ 'two-col': cards.length >= 2 }"
     >
@@ -238,8 +210,6 @@ onUnmounted(() => {
 
 <style scoped>
 .trend-panel { display: flex; flex-direction: column; gap: 12px; }
-.trend-head { display: flex; align-items: center; justify-content: flex-end; }
-.range-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .trend-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .trend-groups.two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .trend-card { padding: 16px 18px; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 6px; }

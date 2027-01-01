@@ -24,6 +24,23 @@ export interface PageResult<T> {
   total: number;
 }
 
+/** 当前登录用户（对齐 UserPrincipal）。 */
+export interface UserPrincipal {
+  id: number;
+  username: string;
+  realName: string;
+  roleCode: string;
+  dataScope: string;
+}
+
+/** 登录响应（对齐 LoginResponse）。 */
+export interface LoginResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  user: UserPrincipal;
+}
+
 /** 统一接口错误对象。 */
 export class ApiError extends Error {
   readonly code: string;

@@ -35,6 +35,7 @@ const penetrateType = ref('');
 const rows = ref<HoldingItemDto[]>([]);
 const keyword = ref('');
 const loading = ref(false);
+let requestSeq = 0;
 
 const filteredRows = computed<HoldingItemDto[]>(() => {
   const term = keyword.value.trim().toLowerCase();
@@ -83,34 +84,44 @@ function glClass(row: HoldingItemDto, col: ColumnDef): string {
 
 async function loadPenetrateAndHoldings(): Promise<void> {
   const { selectedPortId: portId, bizDate } = context;
+  const seq = ++requestSeq;
   if (!portId || !bizDate) {
     penetrateTypes.value = [];
     penetrateType.value = '';
     rows.value = [];
+    loading.value = false;
     return;
   }
   loading.value = true;
   try {
     const types = await fetchPenetrateTypes(portId, bizDate);
+    if (seq !== requestSeq) return;
     penetrateTypes.value = types ?? [];
     penetrateType.value = '';
-    rows.value = await fetchHoldings(portId, bizDate);
+    const items = await fetchHoldings(portId, bizDate);
+    if (seq !== requestSeq) return;
+    rows.value = items;
   } finally {
-    loading.value = false;
+    if (seq === requestSeq) loading.value = false;
   }
 }
 
 async function loadHoldings(): Promise<void> {
   const { selectedPortId: portId, bizDate } = context;
+  const seq = ++requestSeq;
   if (!portId || !bizDate) {
     rows.value = [];
+    loading.value = false;
     return;
   }
   loading.value = true;
   try {
-    rows.value = await fetchHoldings(portId, bizDate, penetrateType.value);
+    const filter = penetrateType.value;
+    const items = await fetchHoldings(portId, bizDate, filter);
+    if (seq !== requestSeq) return;
+    rows.value = items;
   } finally {
-    loading.value = false;
+    if (seq === requestSeq) loading.value = false;
   }
 }
 

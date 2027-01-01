@@ -67,13 +67,13 @@ public class OverviewService {
         if (valRows == null || valRows.isEmpty()) {
             return PageResult.of(List.of(), page, size, total);
         }
-        Map<String, PortfolioItemDto> portfolioMap = loadPortfolioMap(normalizedPortIds);
+        Map<String, PortfolioItemDto> portfolioMap = loadPortfolioMap();
         List<OverviewMetricRow> rows = new ArrayList<>(valRows.size());
         for (ValSummaryRow valRow : valRows) {
             PortfolioItemDto portfolio = portfolioMap.get(valRow.getPortId());
             String portName = portfolio == null ? null : portfolio.getPortName();
             rows.add(new OverviewMetricRow(valRow.getPortId(), portName, valRow.getValidDate(),
-                    OverviewMetricMapper.toRowItems(tpl.metricDefs(), portfolio, valRow)));
+                    OverviewMetricCalc.toRowItems(tpl.metricDefs(), portfolio, valRow)));
         }
         return PageResult.of(rows, page, size, total);
     }
@@ -84,7 +84,7 @@ public class OverviewService {
         List<String> normalizedPortIds = normalizePortIds(portIds);
         validateRange(startDate, endDate);
         ResolvedTemplate tpl = metricTemplateService.resolveTemplate(MODULE_KEY, templateId);
-        if (tpl.trendMetricDefs().isEmpty()) {
+        if (tpl.trendMetricDefs().isEmpty() || !tpl.sourceGroups().contains(SOURCE_VAL_SUMMARY)) {
             return new OverviewTrendDto(normalizedPortIds, startDate, endDate,
                     tpl.templateId(), List.of(), List.of());
         }
@@ -93,9 +93,9 @@ public class OverviewService {
         if (rows == null) {
             rows = List.of();
         }
-        List<LocalDate> dates = OverviewMetricMapper.toUniqueSortedDates(rows);
-        Map<String, PortfolioItemDto> portfolioMap = loadPortfolioMap(normalizedPortIds);
-        List<PortfolioMetricTrendSeries> series = OverviewMetricMapper.toTrendSeries(
+        List<LocalDate> dates = OverviewMetricCalc.toUniqueSortedDates(rows);
+        Map<String, PortfolioItemDto> portfolioMap = loadPortfolioMap();
+        List<PortfolioMetricTrendSeries> series = OverviewMetricCalc.toTrendSeries(
                 normalizedPortIds, portfolioMap, tpl.trendMetricDefs(), dates, rows);
         return new OverviewTrendDto(normalizedPortIds, startDate, endDate,
                 tpl.templateId(), dates, series);
@@ -104,13 +104,13 @@ public class OverviewService {
     private PageResult<OverviewMetricRow> staticBaseInfoPage(List<String> portIds,
                                                              ResolvedTemplate tpl,
                                                              int page, int size) {
-        Map<String, PortfolioItemDto> portfolioMap = loadPortfolioMap(portIds);
+        Map<String, PortfolioItemDto> portfolioMap = loadPortfolioMap();
         List<OverviewMetricRow> rows = new ArrayList<>(portIds.size());
         for (String portId : portIds) {
             PortfolioItemDto portfolio = portfolioMap.get(portId);
             String portName = portfolio == null ? null : portfolio.getPortName();
             rows.add(new OverviewMetricRow(portId, portName, null,
-                    OverviewMetricMapper.toRowItems(tpl.metricDefs(), portfolio, null)));
+                    OverviewMetricCalc.toRowItems(tpl.metricDefs(), portfolio, null)));
         }
         long offset = (long) (page - 1) * size;
         int from = (int) Math.min(offset, rows.size());
@@ -118,28 +118,13 @@ public class OverviewService {
         return PageResult.of(rows.subList(from, to), page, size, rows.size());
     }
 
-    private Map<String, PortfolioItemDto> loadPortfolioMap(List<String> portIds) {
+    private Map<String, PortfolioItemDto> loadPortfolioMap() {
         Map<String, PortfolioItemDto> map = new LinkedHashMap<>();
         List<PortfolioItemDto> all = metaService.listPortfolios(null);
         if (all != null) {
             for (PortfolioItemDto item : all) {
                 if (item != null && item.getPortId() != null) {
                     map.put(item.getPortId(), item);
-                }
-            }
-        }
-        for (String portId : portIds) {
-            if (map.containsKey(portId)) {
-                continue;
-            }
-            List<PortfolioItemDto> matched = metaService.listPortfolios(portId);
-            if (matched == null) {
-                continue;
-            }
-            for (PortfolioItemDto item : matched) {
-                if (item != null && portId.equals(item.getPortId())) {
-                    map.put(portId, item);
-                    break;
                 }
             }
         }

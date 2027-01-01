@@ -1,9 +1,12 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { configureHttpAuth } from '@/core/http';
-import type { LoginResponse, UserPrincipal } from '@/features/auth/types';
+import type { LoginResponse, UserPrincipal } from '@/core/types';
 
 const TOKEN_KEY = 'risk_access_token';
+const NAV_LAYOUT_KEY = 'risk-nav-layout';
+
+export type NavLayout = 'left' | 'top';
 
 function readStoredToken(): string {
   try {
@@ -25,9 +28,26 @@ function writeStoredToken(token: string): void {
   }
 }
 
+function readStoredNavLayout(): NavLayout {
+  try {
+    return localStorage.getItem(NAV_LAYOUT_KEY) === 'top' ? 'top' : 'left';
+  } catch {
+    return 'left';
+  }
+}
+
+function writeStoredNavLayout(layout: NavLayout): void {
+  try {
+    localStorage.setItem(NAV_LAYOUT_KEY, layout);
+  } catch {
+    // localStorage 不可用时仅保留本次会话的切换结果
+  }
+}
+
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string>(readStoredToken());
   const user = ref<UserPrincipal | null>(null);
+  const navLayout = ref<NavLayout>(readStoredNavLayout());
 
   const isAuthenticated = (): boolean => accessToken.value.length > 0;
 
@@ -39,6 +59,15 @@ export const useAuthStore = defineStore('auth', () => {
 
   function setUser(principal: UserPrincipal): void {
     user.value = principal;
+  }
+
+  function setNavLayout(layout: NavLayout): void {
+    navLayout.value = layout;
+    writeStoredNavLayout(layout);
+  }
+
+  function toggleNavLayout(): void {
+    setNavLayout(navLayout.value === 'left' ? 'top' : 'left');
   }
 
   function logout(): void {
@@ -61,9 +90,12 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     accessToken,
     user,
+    navLayout,
     isAuthenticated,
     setSession,
     setUser,
+    setNavLayout,
+    toggleNavLayout,
     logout,
     installHttpAuth,
   };

@@ -96,4 +96,4 @@ powershell -ExecutionPolicy Bypass -File scripts/arch-check.ps1
 
 - 全局架构宪法与红线：`AGENTS.md`（AI 规则薄入口：`.codebuddy/rules/arch.mdc`）
 - 前端新增子模块与菜单操作手册：`docs/rules/frontend-dev-guide.md`
-- 阶段规格文档：`docs/phase0/`、`docs/phase1/`、`docs/phase_2/`、`docs/phase_2b/`
+- 阶段规格文档：`docs/phase0/`、`docs/phase1/`、`docs/phase2/`、`docs/phase2b/`、`docs/phase2c/`、`docs/phase3a/`

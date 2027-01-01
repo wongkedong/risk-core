@@ -26,6 +26,37 @@ const noComponentHttpPatterns = [
     group: ['@/core/http', '@/core/http.ts', '**/core/http', '**/core/http.ts'],
     message: 'FE-03: 组件严禁直接发送 HTTP 请求，请通过 stores 或 features 切片调用。',
   },
+  {
+    group: ['@/features', '@/features/**', '../features', '../features/**', '../../features', '../../features/**'],
+    message: 'FE-03: components 严禁导入 features 业务切片。',
+  },
+];
+
+const coreNoFrameworkPatterns = [
+  {
+    group: ['vue', 'vue/**', 'vue-router', 'vue-router/**', 'pinia', 'pinia/**'],
+    message: 'FE-03: core 严禁依赖 Vue/Vue Router/Pinia 等框架视图层。',
+  },
+  {
+    group: [
+      '@/stores', '@/stores/**', '@/components', '@/components/**', '@/features', '@/features/**',
+      '../stores', '../stores/**', '../../stores', '../../stores/**',
+      '../components', '../components/**', '../../components', '../../components/**',
+      '../features', '../features/**', '../../features', '../../features/**',
+    ],
+    message: 'FE-03: core 严禁依赖 stores/components/features 上层。',
+  },
+];
+
+const noStoreFeaturePatterns = [
+  ...noAxiosPatterns,
+  {
+    group: [
+      '@/features', '@/features/**',
+      '../features', '../features/**', '../../features', '../../features/**',
+    ],
+    message: 'FE-03: stores 严禁反向依赖 features 业务切片。',
+  },
 ];
 
 function sliceNoRestrictedImports(otherSlices) {
@@ -97,6 +128,21 @@ export default tseslint.config(
     files: ['src/components/**/*.{ts,vue}'],
     rules: {
       'no-restricted-imports': ['error', { patterns: noComponentHttpPatterns }],
+    },
+  },
+  {
+    files: ['src/stores/**/*.{ts,vue}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: noStoreFeaturePatterns }],
+    },
+  },
+  {
+    files: ['src/core/**/*.{ts,vue}'],
+    ignores: ['src/core/http.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [...noAxiosPatterns, ...coreNoFrameworkPatterns],
+      }],
     },
   },
   ...FEATURE_SLICES.map((slice) => ({

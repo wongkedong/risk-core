@@ -8,21 +8,10 @@ import SubMenuTabs from './SubMenuTabs.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useContextStore } from '@/stores/context';
 
-type NavLayout = 'left' | 'top';
-const NAV_LAYOUT_KEY = 'risk-nav-layout';
-
-function loadNavLayout(): NavLayout {
-  try {
-    return window.localStorage.getItem(NAV_LAYOUT_KEY) === 'top' ? 'top' : 'left';
-  } catch {
-    return 'left';
-  }
-}
-
 const router = useRouter();
 const authStore = useAuthStore();
 const contextStore = useContextStore();
-const navLayout = ref<NavLayout>(loadNavLayout());
+const navLayout = computed(() => authStore.navLayout);
 const platformDateUpdating = ref(false);
 
 const displayName = computed(
@@ -30,12 +19,7 @@ const displayName = computed(
 );
 
 function toggleNavLayout(): void {
-  navLayout.value = navLayout.value === 'left' ? 'top' : 'left';
-  try {
-    window.localStorage.setItem(NAV_LAYOUT_KEY, navLayout.value);
-  } catch {
-    // 本地存储不可用时仅保留本次会话的切换结果
-  }
+  authStore.toggleNavLayout();
 }
 
 async function handlePlatformDateChange(value: unknown): Promise<void> {

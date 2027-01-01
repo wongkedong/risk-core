@@ -11,7 +11,7 @@
 frontend/src/
 ├── core/          # 零业务依赖：types / http / format / navigation
 ├── stores/        # 全局上下文：auth / context / metric
-├── components/    # 跨页布局与纯展示组件（AppShell / NavDrawer / SubMenuTabs / ContextBar / MetricCard / MetricDataTable / MetricTrendPanel）
+├── components/    # 跨页布局与纯展示组件（AppShell / NavDrawer / SubMenuTabs / ContextBar / MetricCard / MetricSectionGrid / MetricDataTable / MetricTrendPanel / MetricTemplateBar / MetricTemplateModal）
 ├── router/        # 由 MENU_REGISTRY + MENU_COMPONENTS 自动生成业务路由
 └── features/      # 业务垂直切片：auth / overview / holding / trade / <新增切片>
 ```
@@ -68,7 +68,7 @@ core/navigation.ts (MENU_REGISTRY / getMenuGroups / getDefaultHomePath / findMen
   key: 'attribution',
   label: '绩效归因',
   path: '/portfolio/attribution',
-  contextMode: 'portfolio-date',
+  contextMode: 'portfolio-range',
 }
 ```
 

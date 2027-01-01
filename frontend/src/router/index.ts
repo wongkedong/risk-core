@@ -2,7 +2,6 @@ import type { Component } from 'vue';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import AppShell from '@/components/AppShell.vue';
 import { getDefaultHomePath, getMenuGroups } from '@/core/navigation';
-import LoginPage from '@/features/auth/LoginPage.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useContextStore } from '@/stores/context';
 
@@ -36,7 +35,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/login',
     name: 'login',
-    component: LoginPage,
+    component: () => import('@/features/auth/LoginPage.vue'),
     meta: { title: '登录', public: true },
   },
   {

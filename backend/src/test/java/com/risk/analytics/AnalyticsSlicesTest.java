@@ -230,6 +230,21 @@ class AnalyticsSlicesTest {
     }
 
     @Test
+    void baseInfoTemplateWithTrendCodesNeverTouchesCk() {
+        when(metricTemplateService.resolveTemplate("overview", 9L))
+                .thenReturn(new ResolvedTemplate(9L, "静态模板",
+                        List.of(def("port_name", "BASE_INFO")),
+                        List.of(def("nav", "VAL_SUMMARY")),
+                        List.of("BASE_INFO")));
+
+        OverviewTrendDto result = overviewService.getTrends(List.of("P1"), D1, D2, 9L);
+
+        assertTrue(result.dates().isEmpty());
+        assertTrue(result.series().isEmpty());
+        verifyNoInteractions(overviewMapper, metaService);
+    }
+
+    @Test
     void controllersExposeRecordsAndTrendsRoutesOnly() throws Exception {
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new OverviewController(overviewService))
                 .setControllerAdvice(new GlobalExceptionHandler())

@@ -16,9 +16,9 @@ import java.util.TreeSet;
 /**
  * 无状态纯映射：按模板指标编码顺序将组合主数据与估值行映射为强类型指标项与多组合趋势序列。
  */
-public final class OverviewMetricMapper {
+public final class OverviewMetricCalc {
 
-    private OverviewMetricMapper() {
+    private OverviewMetricCalc() {
     }
 
     public static List<MetricValueItem> toRowItems(List<MetricDefDto> defs,

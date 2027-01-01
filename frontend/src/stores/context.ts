@@ -113,14 +113,6 @@ export const useContextStore = defineStore('context', () => {
     selectedPortIds.value = [...portIds];
   }
 
-  function setSelectedPortId(portId: string): void {
-    selectedPortIds.value = portId ? [portId] : [];
-  }
-
-  function setBizDate(date: string): void {
-    dateRange.value = [dateRange.value[0], date];
-  }
-
   function setDateRange(range: [string, string]): void {
     dateRange.value = range;
   }
@@ -150,8 +142,6 @@ export const useContextStore = defineStore('context', () => {
     bootstrapContext,
     updatePlatformDate,
     setSelectedPortIds,
-    setSelectedPortId,
-    setBizDate,
     setDateRange,
     reset,
   };

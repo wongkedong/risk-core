@@ -38,6 +38,7 @@ const page = ref(1);
 const size = ref(50);
 const loading = ref(false);
 const invalidRange = ref(false);
+let requestSeq = 0;
 
 const rangeLabel = computed(() => {
   const [start, end] = context.dateRange;
@@ -101,18 +102,21 @@ function cellText(row: TradeItemDto, col: ColumnDef): string {
 async function loadTrades(): Promise<void> {
   const [startDate, endDate] = context.dateRange;
   const portId = context.selectedPortId;
+  const seq = ++requestSeq;
   if (!portId || !validateRange()) {
     rows.value = [];
     total.value = 0;
+    loading.value = false;
     return;
   }
   loading.value = true;
   try {
     const result = await fetchTrades({ portId, startDate, endDate, page: page.value, size: size.value });
+    if (seq !== requestSeq) return;
     rows.value = result.items ?? [];
     total.value = result.total ?? 0;
   } finally {
-    loading.value = false;
+    if (seq === requestSeq) loading.value = false;
   }
 }
 

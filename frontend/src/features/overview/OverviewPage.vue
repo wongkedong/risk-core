@@ -33,7 +33,8 @@ const trendLoading = ref(false);
 const activeView = ref<OverviewView>('table');
 const modalVisible = ref(false);
 const saving = ref(false);
-let requestSeq = 0;
+let tableSeq = 0;
+let trendSeq = 0;
 let lastTableKey = '';
 let lastTrendKey = '';
 const showDateColumn = computed(() => {
@@ -66,19 +67,19 @@ async function loadRecords(): Promise<void> {
     loading.value = false;
     return;
   }
-  const seq = ++requestSeq;
+  const seq = ++tableSeq;
   loading.value = true;
   try {
     const result = await fetchOverviewRecords({
       portIds: query.portIds, startDate: query.startDate, endDate: query.endDate,
       templateId: query.tplId, page: page.value, size: size.value,
     });
-    if (seq !== requestSeq) return;
+    if (seq !== tableSeq) return;
     rows.value = result?.items ?? [];
     total.value = result?.total ?? 0;
     lastTableKey = tableKey();
   } finally {
-    if (seq === requestSeq) loading.value = false;
+    if (seq === tableSeq) loading.value = false;
   }
 }
 
@@ -92,19 +93,19 @@ async function loadTrends(): Promise<void> {
     trendLoading.value = false;
     return;
   }
-  const seq = ++requestSeq;
+  const seq = ++trendSeq;
   trendLoading.value = true;
   try {
     const trend = await fetchOverviewTrends({
       portIds: query.portIds, startDate: query.startDate, endDate: query.endDate,
       templateId: query.tplId,
     });
-    if (seq !== requestSeq) return;
+    if (seq !== trendSeq) return;
     dates.value = trend?.dates ?? [];
     series.value = trend?.series ?? [];
     lastTrendKey = queryKey();
   } finally {
-    if (seq === requestSeq) trendLoading.value = false;
+    if (seq === trendSeq) trendLoading.value = false;
   }
 }
 
