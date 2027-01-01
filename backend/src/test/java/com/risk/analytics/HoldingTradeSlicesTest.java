@@ -8,6 +8,7 @@ import com.risk.analytics.holding.dto.HoldingItemDto;
 import com.risk.analytics.holding.dto.HoldingNetAssetDto;
 import com.risk.analytics.holding.dto.PenetrationMode;
 import com.risk.analytics.holding.mapper.ck.HoldingCkMapper;
+import com.risk.analytics.holding.service.HoldingChangeService;
 import com.risk.analytics.holding.service.HoldingService;
 import com.risk.analytics.trade.controller.TradeController;
 import com.risk.analytics.trade.dto.TradeItemDto;
@@ -307,7 +308,8 @@ class HoldingTradeSlicesTest {
         when(tradeMapper.findTrades("P1", START, END, 20, 0L)).thenReturn(List.of(trade("T1")));
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
-                        new HoldingController(holdingService), new TradeController(tradeService))
+                        new HoldingController(holdingService, mock(HoldingChangeService.class)),
+                        new TradeController(tradeService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 

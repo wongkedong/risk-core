@@ -5,6 +5,8 @@ import com.risk.analytics.holding.dto.FullAssetMetricRow;
 import com.risk.analytics.holding.dto.HoldingAllocationDto;
 import com.risk.analytics.holding.dto.HoldingDetailRowDto;
 import com.risk.analytics.holding.dto.HoldingItemDto;
+import com.risk.analytics.holding.dto.HoldingSeriesDailyRow;
+import com.risk.analytics.holding.dto.HoldingSeriesDto;
 import com.risk.analytics.holding.dto.PenetrationMode;
 import com.risk.analytics.holding.mapper.ck.HoldingCkMapper;
 import com.risk.common.BizException;
@@ -50,11 +52,9 @@ public class HoldingService {
     private final MetricTemplateService metricTemplateService;
     private final MetaService metaService;
 
-    public HoldingService(HoldingCkMapper holdingCkMapper,
-                          CkMetricProjector metricProjector,
-                          PortfolioAccessPolicy portfolioAccessPolicy,
-                          MetricTemplateService metricTemplateService,
-                          MetaService metaService) {
+    public HoldingService(HoldingCkMapper holdingCkMapper, CkMetricProjector metricProjector,
+            PortfolioAccessPolicy portfolioAccessPolicy,
+            MetricTemplateService metricTemplateService, MetaService metaService) {
         this.holdingCkMapper = holdingCkMapper;
         this.metricProjector = metricProjector;
         this.portfolioAccessPolicy = portfolioAccessPolicy;
@@ -63,7 +63,7 @@ public class HoldingService {
     }
 
     public HoldingAllocationDto getAllocation(List<String> portIds, LocalDate bizDate,
-                                              String penetrationMode, String dimension) {
+            String penetrationMode, String dimension) {
         portfolioAccessPolicy.assertCanAccessAll(portIds);
         List<String> normalized = normalizePortIds(portIds);
         requireBizDate(bizDate);
@@ -76,8 +76,7 @@ public class HoldingService {
     }
 
     public PageResult<HoldingDetailRowDto> getAllocationDetails(List<String> portIds, LocalDate bizDate,
-                                                                String penetrationMode, String dimension,
-                                                                String category, int page, int size) {
+            String penetrationMode, String dimension, String category, int page, int size) {
         portfolioAccessPolicy.assertCanAccessAll(portIds);
         List<String> normalized = normalizePortIds(portIds);
         requireBizDate(bizDate);
@@ -120,8 +119,7 @@ public class HoldingService {
     }
 
     public PageResult<FullAssetMetricRow> getFullAssets(List<String> portIds, LocalDate startDate,
-                                                        LocalDate endDate, String penetrationMode,
-                                                        Long templateId, int page, int size) {
+            LocalDate endDate, String penetrationMode, Long templateId, int page, int size) {
         portfolioAccessPolicy.assertCanAccessAll(portIds);
         List<String> normalized = normalizePortIds(portIds);
         validateRange(startDate, endDate);
@@ -176,6 +174,25 @@ public class HoldingService {
         return PageResult.of(items, page, size, total);
     }
 
+    public HoldingSeriesDto getHoldingSeries(List<String> portIds, LocalDate startDate, LocalDate endDate, String penetrationMode, String dimension) {
+        portfolioAccessPolicy.assertCanAccessAll(portIds);
+        List<String> normalized = normalizePortIds(portIds);
+        validateRange(startDate, endDate);
+        PenetrationMode mode = PenetrationMode.parse(penetrationMode);
+        AllocationDimension dim = AllocationDimension.parse(dimension);
+        List<HoldingSeriesDailyRow> rows = holdingCkMapper.selectDailyMvForSeries(
+                normalized, startDate, endDate, mode.penetrateTypes());
+        List<AssetZipperRow> zipperRows = List.of();
+        if (dim.usesAssetTable() && rows != null && !rows.isEmpty()) {
+            List<String> secIds = HoldingSeriesCalc.distinctSecIds(rows);
+            if (!secIds.isEmpty()) {
+                zipperRows = metricProjector.projectAssetZipper(
+                        List.of(HoldingSeriesCalc.assetMetricDef(dim)), secIds, startDate, endDate);
+            }
+        }
+        return HoldingSeriesCalc.aggregate(rows, startDate, endDate, mode, dim, zipperRows);
+    }
+
     private List<HoldingItemDto> loadHoldings(List<String> portIds, LocalDate bizDate, PenetrationMode mode) {
         List<HoldingItemDto> rows = holdingCkMapper.findHoldings(portIds, bizDate, mode.penetrateTypes());
         return rows == null ? List.of() : rows;
@@ -189,17 +206,14 @@ public class HoldingService {
         if (secIds.isEmpty()) {
             return Map.of();
         }
-        MetricDefDto def = new MetricDefDto(dim.name(), dim.displayName(), "ASSET_ATTR",
-                "证券与分类属性", "ASSET_ATTR", "TEXT", 2, "", 0, "", 0,
-                "DIRECT_COLUMN", dim.sourceTable(), dim.sourceColumn(), "TEXT", GRAIN_ASSET);
+        MetricDefDto def = HoldingSeriesCalc.assetMetricDef(dim);
         List<AssetZipperRow> zipperRows = metricProjector.projectAssetZipper(
                 List.of(def), secIds, bizDate, bizDate);
         return HoldingAllocationCalc.assetCategoryIndex(zipperRows, bizDate, dim.name());
     }
 
     private List<AssetZipperRow> loadAssetZipperRows(List<MetricDefDto> assetDefs,
-                                                     List<HoldingProjectedRow> pageRows,
-                                                     LocalDate startDate, LocalDate endDate) {
+            List<HoldingProjectedRow> pageRows, LocalDate startDate, LocalDate endDate) {
         if (assetDefs.isEmpty()) {
             return List.of();
         }

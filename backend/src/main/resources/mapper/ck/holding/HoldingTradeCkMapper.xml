@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.analytics.holding.mapper.ck.HoldingTradeCkMapper">
+
+    <resultMap id="tradeRowResultMap" type="com.risk.analytics.holding.dto.HoldingChangeTradeRowDto">
+        <result property="tradeId" column="TRADE_ID"/>
+        <result property="portId" column="PORT_ID"/>
+        <result property="secId" column="SEC_ID"/>
+        <result property="tranDate" column="TRAN_DATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
+        <result property="settleDate" column="SETTLE_DATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
+        <result property="tranSide" column="TRAN_SIDE"/>
+        <result property="tradeMarket" column="TRADE_MARKET"/>
+        <result property="curCode" column="CUR_CODE"/>
+        <result property="longQuantity" column="LONG_QUANTITY"/>
+        <result property="netPrice" column="NET_PRICE"/>
+        <result property="fullPrice" column="FULL_PRICE"/>
+        <result property="longAmount" column="LONG_AMOUNT"/>
+        <result property="longTranFee" column="LONG_TRAN_FEE"/>
+        <result property="tranCommision" column="TRAN_COMMISION"/>
+        <result property="counterParty" column="COUNTER_PARTY"/>
+    </resultMap>
+
+    <sql id="tradeColumns">
+        TRADE_ID, PORT_ID, SEC_ID, TRAN_DATE, SETTLE_DATE, TRAN_SIDE, TRADE_MARKET,
+        CUR_CODE, LONG_QUANTITY, NET_PRICE, FULL_PRICE, LONG_AMOUNT, LONG_TRAN_FEE,
+        TRAN_COMMISION, COUNTER_PARTY
+    </sql>
+
+    <sql id="tradeBaseFilter">
+        WHERE PORT_ID IN
+        <foreach collection="portIds" item="portId" open="(" separator="," close=")">
+            #{portId}
+        </foreach>
+          AND TRAN_DATE BETWEEN #{startDate} AND #{endDate}
+          AND _sign = 1
+          AND TRAN_SIDE LIKE 'T%'
+          AND SEC_ID IS NOT NULL AND SEC_ID != ''
+          AND (IS_CANCEL IS NULL OR IS_CANCEL NOT IN ('1', 'Y'))
+    </sql>
+
+    <select id="findDistinctTradeSecIds" resultType="java.lang.String">
+        SELECT DISTINCT SEC_ID
+        FROM dwd_trn_trade
+        <include refid="tradeBaseFilter"/>
+        ORDER BY SEC_ID ASC
+        LIMIT 20000
+    </select>
+
+    <select id="findHoldingSecIdsByAccountClass" resultType="java.lang.String">
+        SELECT DISTINCT SEC_ID
+        FROM vw_tag_val_pt_detail
+        WHERE PORT_ID IN
+        <foreach collection="portIds" item="portId" open="(" separator="," close=")">
+            #{portId}
+        </foreach>
+          AND VALID_DATE BETWEEN #{startDate} AND #{endDate}
+          AND _sign = 1
+          AND SEC_ID IS NOT NULL AND SEC_ID != ''
+        <choose>
+            <when test="unclassified">
+                AND (ACCOUNT_CLASS_TYPE IS NULL OR ACCOUNT_CLASS_TYPE = '')
+            </when>
+            <otherwise>
+                AND ACCOUNT_CLASS_TYPE = #{category}
+            </otherwise>
+        </choose>
+        ORDER BY SEC_ID ASC
+        LIMIT 20000
+    </select>
+
+    <select id="countTradesBySecIds" resultType="long">
+        SELECT COUNT(*)
+        FROM dwd_trn_trade
+        <include refid="tradeBaseFilter"/>
+          AND SEC_ID IN
+        <foreach collection="secIds" item="secId" open="(" separator="," close=")">
+            #{secId}
+        </foreach>
+    </select>
+
+    <select id="findTradesBySecIds" resultMap="tradeRowResultMap">
+        SELECT <include refid="tradeColumns"/>
+        FROM dwd_trn_trade
+        <include refid="tradeBaseFilter"/>
+          AND SEC_ID IN
+        <foreach collection="secIds" item="secId" open="(" separator="," close=")">
+            #{secId}
+        </foreach>
+        ORDER BY TRAN_DATE DESC, TRADE_ID DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countTradesByCurrency" resultType="long">
+        SELECT COUNT(*)
+        FROM dwd_trn_trade
+        <include refid="tradeBaseFilter"/>
+        <choose>
+            <when test="unclassified">
+                AND (CUR_CODE IS NULL OR CUR_CODE = '')
+            </when>
+            <otherwise>
+                AND CUR_CODE = #{currency}
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="findTradesByCurrency" resultMap="tradeRowResultMap">
+        SELECT <include refid="tradeColumns"/>
+        FROM dwd_trn_trade
+        <include refid="tradeBaseFilter"/>
+        <choose>
+            <when test="unclassified">
+                AND (CUR_CODE IS NULL OR CUR_CODE = '')
+            </when>
+            <otherwise>
+                AND CUR_CODE = #{currency}
+            </otherwise>
+        </choose>
+        ORDER BY TRAN_DATE DESC, TRADE_ID DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+</mapper>

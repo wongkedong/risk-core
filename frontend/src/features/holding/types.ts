@@ -87,6 +87,98 @@ export interface FullAssetsQuery {
   size: number;
 }
 
+/** 卡片 c 时序单分类序列（与日期轴逐位对齐）。 */
+export interface HoldingSeriesItemDto {
+  category: string;
+  mvValues: NumericInput[];
+  ratioValues: NumericInput[];
+}
+
+/** 卡片 c 持仓时序响应。 */
+export interface HoldingSeriesDto {
+  startDate: string;
+  endDate: string;
+  penetrationMode: PenetrationMode;
+  dimension: AllocationDimension;
+  dates: string[];
+  totalMvValues: NumericInput[];
+  series: HoldingSeriesItemDto[];
+}
+
+/** 卡片 c 持仓时序查询入参。 */
+export interface HoldingSeriesQuery {
+  portIds: string[];
+  startDate: string;
+  endDate: string;
+  penetrationMode: PenetrationMode;
+  dimension: AllocationDimension;
+}
+
+/** 卡片 d 单分类双截面变动项。 */
+export interface HoldingChangeItemDto {
+  category: string;
+  startMv: NumericInput;
+  startRatio: NumericInput;
+  endMv: NumericInput;
+  endRatio: NumericInput;
+  mvChange: NumericInput;
+  mvChangePct: NumericInput;
+  ratioChange: NumericInput;
+}
+
+/** 卡片 d 持仓变动双截面汇总响应。 */
+export interface HoldingChangeDto {
+  startDate: string;
+  endDate: string;
+  penetrationMode: PenetrationMode;
+  dimension: AllocationDimension;
+  totalStartMv: NumericInput;
+  totalEndMv: NumericInput;
+  totalMvChange: NumericInput;
+  items: HoldingChangeItemDto[];
+}
+
+/** 卡片 d 持仓变动查询入参。 */
+export interface HoldingChangeQuery {
+  portIds: string[];
+  startDate: string;
+  endDate: string;
+  penetrationMode: PenetrationMode;
+  dimension: AllocationDimension;
+}
+
+/** 卡片 d 直投交易下钻行（码值直出）。 */
+export interface HoldingChangeTradeRowDto {
+  tradeId: string;
+  portId: string;
+  portName: string | null;
+  secId: string | null;
+  secName: string | null;
+  tranDate: string | null;
+  settleDate: string | null;
+  tranSide: string | null;
+  tradeMarket: string | null;
+  curCode: string | null;
+  longQuantity: NumericInput;
+  netPrice: NumericInput;
+  fullPrice: NumericInput;
+  longAmount: NumericInput;
+  longTranFee: NumericInput;
+  tranCommision: NumericInput;
+  counterParty: string | null;
+}
+
+/** 卡片 d 直投交易下钻查询入参。 */
+export interface HoldingChangeTradesQuery {
+  portIds: string[];
+  startDate: string;
+  endDate: string;
+  dimension: AllocationDimension;
+  category: string;
+  page: number;
+  size: number;
+}
+
 /** 持仓明细条目 DTO（历史单组合类型，保留供 CSV 工具兼容）。 */
 export interface HoldingItemDto {
   portId: string;

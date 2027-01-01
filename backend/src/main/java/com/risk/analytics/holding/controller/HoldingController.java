@@ -2,7 +2,11 @@ package com.risk.analytics.holding.controller;
 
 import com.risk.analytics.holding.dto.FullAssetMetricRow;
 import com.risk.analytics.holding.dto.HoldingAllocationDto;
+import com.risk.analytics.holding.dto.HoldingChangeDto;
+import com.risk.analytics.holding.dto.HoldingChangeTradeRowDto;
 import com.risk.analytics.holding.dto.HoldingDetailRowDto;
+import com.risk.analytics.holding.dto.HoldingSeriesDto;
+import com.risk.analytics.holding.service.HoldingChangeService;
 import com.risk.analytics.holding.service.HoldingService;
 import com.risk.common.PageResult;
 import com.risk.common.Result;
@@ -23,9 +27,11 @@ import java.util.List;
 public class HoldingController {
 
     private final HoldingService holdingService;
+    private final HoldingChangeService holdingChangeService;
 
-    public HoldingController(HoldingService holdingService) {
+    public HoldingController(HoldingService holdingService, HoldingChangeService holdingChangeService) {
         this.holdingService = holdingService;
+        this.holdingChangeService = holdingChangeService;
     }
 
     @GetMapping("/allocation")
@@ -61,5 +67,40 @@ public class HoldingController {
             @RequestParam(value = "size", defaultValue = "50") int size) {
         return Result.ok(holdingService.getFullAssets(
                 portIds, startDate, endDate, penetrationMode, templateId, page, size));
+    }
+
+    @GetMapping("/series")
+    public Result<HoldingSeriesDto> getHoldingSeries(
+            @RequestParam("portIds") List<String> portIds,
+            @RequestParam("startDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam("endDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "penetrationMode", defaultValue = "DIRECT") String penetrationMode,
+            @RequestParam(value = "dimension", defaultValue = "SEC_TYPE") String dimension) {
+        return Result.ok(holdingService.getHoldingSeries(
+                portIds, startDate, endDate, penetrationMode, dimension));
+    }
+
+    @GetMapping("/changes")
+    public Result<HoldingChangeDto> getHoldingChanges(
+            @RequestParam("portIds") List<String> portIds,
+            @RequestParam("startDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam("endDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "penetrationMode", defaultValue = "DIRECT") String penetrationMode,
+            @RequestParam(value = "dimension", defaultValue = "SEC_TYPE") String dimension) {
+        return Result.ok(holdingChangeService.getChanges(
+                portIds, startDate, endDate, penetrationMode, dimension));
+    }
+
+    @GetMapping("/change-trades")
+    public Result<PageResult<HoldingChangeTradeRowDto>> getChangeTrades(
+            @RequestParam("portIds") List<String> portIds,
+            @RequestParam("startDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam("endDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "dimension", defaultValue = "SEC_TYPE") String dimension,
+            @RequestParam("category") String category,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "size", defaultValue = "50") int size) {
+        return Result.ok(holdingChangeService.getChangeTrades(
+                portIds, startDate, endDate, dimension, category, page, size));
     }
 }

@@ -6,7 +6,13 @@ import type {
   HoldingAllocationDetailsQuery,
   HoldingAllocationDto,
   HoldingAllocationQuery,
+  HoldingChangeDto,
+  HoldingChangeQuery,
+  HoldingChangeTradeRowDto,
+  HoldingChangeTradesQuery,
   HoldingDetailRowDto,
+  HoldingSeriesDto,
+  HoldingSeriesQuery,
 } from './types';
 
 function buildDetailsParams(
@@ -68,4 +74,54 @@ export function fetchFullAssets(
   return http.get<PageResult<FullAssetMetricRow> | null>('/analytics/holding/full-assets', {
     params: query,
   });
+}
+
+/** 卡片 c：持仓时序（每日 Top 10 +「其他」市值/占比序列）。 */
+export function fetchHoldingSeries(
+  params: HoldingSeriesQuery,
+): Promise<HoldingSeriesDto | null> {
+  return http.get<HoldingSeriesDto | null>('/analytics/holding/series', {
+    params: {
+      portIds: params.portIds.join(','),
+      startDate: params.startDate,
+      endDate: params.endDate,
+      penetrationMode: params.penetrationMode,
+      dimension: params.dimension,
+    },
+  });
+}
+
+/** 卡片 d：双截面持仓变动汇总。 */
+export function fetchHoldingChanges(
+  params: HoldingChangeQuery,
+): Promise<HoldingChangeDto | null> {
+  return http.get<HoldingChangeDto | null>('/analytics/holding/changes', {
+    params: {
+      portIds: params.portIds.join(','),
+      startDate: params.startDate,
+      endDate: params.endDate,
+      penetrationMode: params.penetrationMode,
+      dimension: params.dimension,
+    },
+  });
+}
+
+/** 卡片 d：直投交易下钻分页。 */
+export function fetchHoldingChangeTrades(
+  params: HoldingChangeTradesQuery,
+): Promise<PageResult<HoldingChangeTradeRowDto> | null> {
+  return http.get<PageResult<HoldingChangeTradeRowDto> | null>(
+    '/analytics/holding/change-trades',
+    {
+      params: {
+        portIds: params.portIds.join(','),
+        startDate: params.startDate,
+        endDate: params.endDate,
+        dimension: params.dimension,
+        category: params.category,
+        page: params.page,
+        size: params.size,
+      },
+    },
+  );
 }

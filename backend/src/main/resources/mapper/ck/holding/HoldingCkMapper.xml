@@ -27,6 +27,15 @@
         <result property="netAsset" column="NET_ASSET"/>
     </resultMap>
 
+    <resultMap id="seriesDailyRowResultMap"
+               type="com.risk.analytics.holding.dto.HoldingSeriesDailyRow">
+        <result property="bizDate" column="VALID_DATE" javaType="java.time.LocalDate" jdbcType="DATE"/>
+        <result property="secId" column="SEC_ID"/>
+        <result property="accountClassType" column="ACCOUNT_CLASS_TYPE"/>
+        <result property="currency" column="CURRENCY"/>
+        <result property="fullMv" column="FULL_MV"/>
+    </resultMap>
+
     <select id="findHoldings" resultMap="holdingItemResultMap">
         SELECT PORT_ID, VALID_DATE, SEC_ID, SEC_NAME, PENETRATE_TYPE, ACCOUNT_CLASS_TYPE,
                HOLDING_AMOUNT, FULL_PRICE, FULL_MV, FULL_COST, GAINLOSS, NET_COST,
@@ -57,5 +66,22 @@
           AND VALID_DATE = #{bizDate}
           AND _sign = 1
         ORDER BY PORT_ID ASC
+    </select>
+
+    <select id="selectDailyMvForSeries" resultMap="seriesDailyRowResultMap">
+        SELECT VALID_DATE, SEC_ID, ACCOUNT_CLASS_TYPE, CURRENCY, SUM(FULL_MV) AS FULL_MV
+        FROM vw_tag_val_pt_detail
+        WHERE PORT_ID IN
+        <foreach collection="portIds" item="portId" open="(" separator="," close=")">
+            #{portId}
+        </foreach>
+          AND VALID_DATE BETWEEN #{startDate} AND #{endDate}
+          AND PENETRATE_TYPE IN
+        <foreach collection="penetrateTypes" item="penetrateType" open="(" separator="," close=")">
+            #{penetrateType}
+        </foreach>
+          AND _sign = 1
+        GROUP BY VALID_DATE, SEC_ID, ACCOUNT_CLASS_TYPE, CURRENCY
+        ORDER BY VALID_DATE ASC, SEC_ID ASC, ACCOUNT_CLASS_TYPE ASC, CURRENCY ASC
     </select>
 </mapper>

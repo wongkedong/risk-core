@@ -2,6 +2,7 @@ package com.risk.analytics.holding.mapper.ck;
 
 import com.risk.analytics.holding.dto.HoldingItemDto;
 import com.risk.analytics.holding.dto.HoldingNetAssetDto;
+import com.risk.analytics.holding.dto.HoldingSeriesDailyRow;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.LocalDate;
@@ -18,4 +19,9 @@ public interface HoldingCkMapper {
 
     List<HoldingNetAssetDto> findNetAssets(@Param("portIds") List<String> portIds,
                                            @Param("bizDate") LocalDate bizDate);
+
+    List<HoldingSeriesDailyRow> selectDailyMvForSeries(@Param("portIds") List<String> portIds,
+                                                       @Param("startDate") LocalDate startDate,
+                                                       @Param("endDate") LocalDate endDate,
+                                                       @Param("penetrateTypes") List<String> penetrateTypes);
 }

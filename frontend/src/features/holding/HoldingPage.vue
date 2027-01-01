@@ -3,13 +3,17 @@ import { computed, ref } from 'vue';
 import { useContextStore } from '@/stores/context';
 import AssetAllocationTab from './AssetAllocationTab.vue';
 import FullAssetTab from './FullAssetTab.vue';
+import HoldingChangeTab from './HoldingChangeTab.vue';
+import HoldingSeriesTab from './HoldingSeriesTab.vue';
 import type { PenetrationMode } from './types';
 
-type HoldingTab = 'allocation' | 'full-asset';
+type HoldingTab = 'allocation' | 'full-asset' | 'series' | 'change';
 
 const TABS: { key: HoldingTab; label: string }[] = [
   { key: 'allocation', label: '资产配置' },
   { key: 'full-asset', label: '全量资产' },
+  { key: 'series', label: '持仓时序' },
+  { key: 'change', label: '持仓变动' },
 ];
 const PENETRATION_OPTIONS: { label: string; value: PenetrationMode }[] = [
   { label: '穿透前', value: 'DIRECT' },
@@ -76,6 +80,20 @@ const contextLabel = computed(() => {
       :refresh-tick="context.refreshTick"
     />
     <FullAssetTab
+      v-else-if="activeTab === 'full-asset'"
+      :port-ids="context.selectedPortIds"
+      :date-range="context.dateRange"
+      :penetration-mode="penetrationMode"
+      :refresh-tick="context.refreshTick"
+    />
+    <HoldingSeriesTab
+      v-else-if="activeTab === 'series'"
+      :port-ids="context.selectedPortIds"
+      :date-range="context.dateRange"
+      :penetration-mode="penetrationMode"
+      :refresh-tick="context.refreshTick"
+    />
+    <HoldingChangeTab
       v-else
       :port-ids="context.selectedPortIds"
       :date-range="context.dateRange"
