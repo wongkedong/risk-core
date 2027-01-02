@@ -4,6 +4,7 @@ import {
   findMenuByPath,
   getDefaultHomePath,
   getMenuGroups,
+  getVisibleMenuGroups,
   type MainMenuGroup,
 } from '../navigation';
 
@@ -15,32 +16,35 @@ afterEach(() => {
 });
 
 describe('core/navigation 声明式导航注册表', () => {
-  it('MENU_REGISTRY 按 order 升序且仅包含已上线主菜单', () => {
-    expect(MENU_REGISTRY.length).toBe(1);
-    expect(MENU_REGISTRY[0].key).toBe('portfolio');
-    expect(MENU_REGISTRY[0].label).toBe('组合分析');
-    expect(MENU_REGISTRY[0].order).toBe(1);
-    expect(MENU_REGISTRY.map((group) => group.order)).toEqual([1]);
-    expect(MENU_REGISTRY[0].children).toEqual([
-      {
-        key: 'overview',
-        label: '产品总览',
-        path: '/portfolio/overview',
-        contextMode: 'portfolio-range',
-      },
-      {
-        key: 'holding',
-        label: '持仓分析',
-        path: '/portfolio/holding',
-        contextMode: 'portfolio-range',
-      },
-      {
-        key: 'trade',
-        label: '交易分析',
-        path: '/portfolio/trade',
-        contextMode: 'portfolio-range',
-      },
+  it('MENU_REGISTRY 按 order 升序包含「投资分析」与「系统管理」两个分组', () => {
+    expect(MENU_REGISTRY.length).toBe(2);
+    expect(MENU_REGISTRY.map((group) => group.order)).toEqual([1, 2]);
+
+    const invest = MENU_REGISTRY[0];
+    expect(invest.key).toBe('invest');
+    expect(invest.label).toBe('投资分析');
+    expect(invest.subTitle).toBe('组合分析');
+    expect(invest.requiresAdmin).toBe(false);
+    expect(invest.children.map((item) => item.label)).toEqual([
+      '产品总览', '持仓分析', '交易分析',
     ]);
+
+    const system = MENU_REGISTRY[1];
+    expect(system.key).toBe('system');
+    expect(system.label).toBe('系统管理');
+    expect(system.subTitle).toBe('基础配置');
+    expect(system.requiresAdmin).toBe(true);
+    expect(system.children.map((item) => item.label)).toEqual([
+      '指标库管理', '系统模板管理', '数据字典管理',
+    ]);
+    expect(system.children.map((item) => item.contextMode)).toEqual([
+      'none', 'none', 'none',
+    ]);
+  });
+
+  it('getVisibleMenuGroups 对普通用户隐藏「系统管理」，管理员全量可见', () => {
+    expect(getVisibleMenuGroups(false).map((group) => group.key)).toEqual(['invest']);
+    expect(getVisibleMenuGroups(true).map((group) => group.key)).toEqual(['invest', 'system']);
   });
 
   it('T2B-1-1: getDefaultHomePath 返回默认首页', () => {
@@ -52,11 +56,13 @@ describe('core/navigation 声明式导航注册表', () => {
     registry.push({
       key: 'later-group',
       label: '后置组',
+      subTitle: '',
       order: 9,
+      requiresAdmin: false,
       children: [],
     });
-    expect(getMenuGroups().map((group) => group.order)).toEqual([1, 9]);
-    expect(MENU_REGISTRY.map((group) => group.order)).toEqual([1, 9]);
+    expect(getMenuGroups().map((group) => group.order)).toEqual([1, 2, 9]);
+    expect(MENU_REGISTRY.map((group) => group.order)).toEqual([1, 2, 9]);
   });
 
   it('按 order 排序后取首个非空主菜单组的首个子菜单', () => {
@@ -64,13 +70,17 @@ describe('core/navigation 声明式导航注册表', () => {
     registry.push({
       key: 'empty-group',
       label: '空组',
+      subTitle: '',
       order: 0,
+      requiresAdmin: false,
       children: [],
     });
     registry.push({
       key: 'front-group',
       label: '前置组',
+      subTitle: '',
       order: -1,
+      requiresAdmin: false,
       children: [
         {
           key: 'front-item',

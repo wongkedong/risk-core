@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { configureHttpAuth } from '@/core/http';
 import type { LoginResponse, UserPrincipal } from '@/core/types';
 
@@ -51,6 +51,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = (): boolean => accessToken.value.length > 0;
 
+  /** 管理员判定：roleCode === 'ADMIN'，驱动「系统管理」菜单显隐与管理路由守卫。 */
+  const isAdmin = computed<boolean>(() => user.value?.roleCode === 'ADMIN');
+
   function setSession(response: LoginResponse): void {
     accessToken.value = response.accessToken;
     user.value = response.user;
@@ -91,6 +94,7 @@ export const useAuthStore = defineStore('auth', () => {
     accessToken,
     user,
     navLayout,
+    isAdmin,
     isAuthenticated,
     setSession,
     setUser,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Menu, SwitchButton } from '@element-plus/icons-vue';
 import ContextBar from './ContextBar.vue';
@@ -7,11 +7,14 @@ import NavDrawer from './NavDrawer.vue';
 import SubMenuTabs from './SubMenuTabs.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useContextStore } from '@/stores/context';
+import { useDictStore } from '@/stores/dict';
 
 const router = useRouter();
 const authStore = useAuthStore();
 const contextStore = useContextStore();
+const dictStore = useDictStore();
 const navLayout = computed(() => authStore.navLayout);
+const isAdmin = computed(() => authStore.isAdmin);
 const platformDateUpdating = ref(false);
 
 const displayName = computed(
@@ -39,8 +42,21 @@ async function handlePlatformDateChange(value: unknown): Promise<void> {
 async function handleLogout(): Promise<void> {
   authStore.logout();
   contextStore.reset();
+  dictStore.reset();
   await router.replace('/login');
 }
+
+// 登录进入主框架后加载全量启用字典，供渲染层翻译热生效
+onMounted(() => {
+  void dictStore.ensureLoaded();
+});
+
+// 会话恢复/切换账号后确保字典与当前用户匹配
+watch(() => authStore.isAuthenticated(), (authenticated) => {
+  if (authenticated) {
+    void dictStore.ensureLoaded();
+  }
+});
 </script>
 
 <template>
@@ -57,6 +73,7 @@ async function handleLogout(): Promise<void> {
         <div class="platform-date">
           <span class="platform-date-label">平台日</span>
           <el-date-picker
+            v-if="isAdmin"
             :model-value="contextStore.platformDate"
             type="date"
             size="small"
@@ -66,6 +83,9 @@ async function handleLogout(): Promise<void> {
             class="platform-date-picker"
             @update:model-value="handlePlatformDateChange"
           />
+          <span v-else class="platform-date-readonly">
+            {{ contextStore.platformDate || '--' }}
+          </span>
         </div>
         <el-button
           text
@@ -150,6 +170,12 @@ async function handleLogout(): Promise<void> {
 
 .platform-date-picker {
   width: 132px;
+}
+
+.platform-date-readonly {
+  font-size: 13px;
+  color: var(--color-ink);
+  white-space: nowrap;
 }
 
 .layout-toggle {

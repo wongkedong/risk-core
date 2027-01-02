@@ -5,6 +5,7 @@ import MetricTemplateBar from '@/components/MetricTemplateBar.vue';
 import MetricTemplateModal from '@/components/MetricTemplateModal.vue';
 import type { SaveMetricTemplatePayload } from '@/core/metricGrouping';
 import { useMetricStore } from '@/stores/metric';
+import { useDictStore } from '@/stores/dict';
 import { fetchFullAssets } from './api';
 import { exportFullAssetCsv } from './csvExport';
 import type { FullAssetMetricRow, PenetrationMode } from './types';
@@ -18,6 +19,7 @@ const props = defineProps<{
 }>();
 
 const metricStore = useMetricStore();
+const dictStore = useDictStore();
 const bucket = computed(() => metricStore.getBucket(MODULE_KEY));
 const catalog = computed(() => bucket.value.catalog);
 const templates = computed(() => bucket.value.templates);
@@ -100,6 +102,7 @@ function handleExportCsv(): void {
     catalog.value,
     metricCodes.value,
     `holding_full_assets_${range}.csv`,
+    dictStore.translateDict,
   );
 }
 
@@ -177,6 +180,7 @@ onMounted(async () => {
       :show-date-column="true"
       :show-sec-column="true"
       :loading="loading"
+      :format-dict="dictStore.translateDict"
       @update:page="handlePageChange"
       @update:size="handleSizeChange"
       @export-csv="handleExportCsv"

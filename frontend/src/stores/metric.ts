@@ -141,6 +141,21 @@ export const useMetricStore = defineStore('metric', () => {
     await loadModule(moduleKey);
   }
 
+  /** 管理端写操作后失效全部模块指标缓存：下次 ensureLoaded 重新拉取。 */
+  function invalidateAll(): void {
+    for (const state of Object.values(buckets.value)) {
+      state.loaded = false;
+    }
+  }
+
+  /** 管理端写操作后失效单模块指标缓存。 */
+  function invalidateModule(moduleKey: string): void {
+    const state = buckets.value[moduleKey];
+    if (state) {
+      state.loaded = false;
+    }
+  }
+
   function getBucket(moduleKey: string): ModuleMetricBucket {
     return bucket(moduleKey);
   }
@@ -158,6 +173,8 @@ export const useMetricStore = defineStore('metric', () => {
     buckets,
     loadModule,
     ensureLoaded,
+    invalidateAll,
+    invalidateModule,
     selectTemplate,
     createTemplate,
     updateTemplate,

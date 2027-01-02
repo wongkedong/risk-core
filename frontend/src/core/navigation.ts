@@ -10,7 +10,11 @@ export interface SubMenuItem {
 export interface MainMenuGroup {
   key: string;
   label: string;
+  /** 组内业务域标题（抽屉二级说明，如「组合分析」「基础配置」）。 */
+  subTitle: string;
   order: number;
+  /** 置true的分组仅管理员可见（「系统管理」），路由 meta.requiresAdmin 同步生效。 */
+  requiresAdmin: boolean;
   children: SubMenuItem[];
 }
 
@@ -21,9 +25,11 @@ export interface MenuLookupResult {
 
 export const MENU_REGISTRY: readonly MainMenuGroup[] = [
   {
-    key: 'portfolio',
-    label: '组合分析',
+    key: 'invest',
+    label: '投资分析',
+    subTitle: '组合分析',
     order: 1,
+    requiresAdmin: false,
     children: [
       {
         key: 'overview',
@@ -45,6 +51,33 @@ export const MENU_REGISTRY: readonly MainMenuGroup[] = [
       },
     ],
   },
+  {
+    key: 'system',
+    label: '系统管理',
+    subTitle: '基础配置',
+    order: 2,
+    requiresAdmin: true,
+    children: [
+      {
+        key: 'admin-metrics',
+        label: '指标库管理',
+        path: '/admin/metrics',
+        contextMode: 'none',
+      },
+      {
+        key: 'admin-templates',
+        label: '系统模板管理',
+        path: '/admin/templates',
+        contextMode: 'none',
+      },
+      {
+        key: 'admin-dicts',
+        label: '数据字典管理',
+        path: '/admin/dicts',
+        contextMode: 'none',
+      },
+    ],
+  },
 ];
 
 function normalizePath(path: string): string {
@@ -54,6 +87,11 @@ function normalizePath(path: string): string {
 /** 按 order 升序返回主菜单组，供导航渲染与路由生成共用。 */
 export function getMenuGroups(): MainMenuGroup[] {
   return [...MENU_REGISTRY].sort((a, b) => a.order - b.order);
+}
+
+/** 按角色过滤可见主菜单组：requiresAdmin 分组仅 ADMIN 渲染。 */
+export function getVisibleMenuGroups(isAdmin: boolean): MainMenuGroup[] {
+  return getMenuGroups().filter((group) => !group.requiresAdmin || isAdmin);
 }
 
 export function getDefaultHomePath(): string {

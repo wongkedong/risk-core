@@ -112,13 +112,14 @@ export function buildDailyTradeOption(points: TradeDailyPointDto[]): EChartsOpti
   };
 }
 
-/** 5 维分布横向条形图（成交金额降序，悬浮展示金额与占比）。 */
+/** 5 维分布横向条形图（成交金额降序，悬浮展示金额与占比；labelFor 仅作用于展示名）。 */
 export function buildTradeDistOption(
   slices: TradeDistSliceDto[],
   chartType: TradeDistChartType = 'bar',
+  labelFor?: (category: string) => string,
 ): EChartsOption {
   const data = (slices ?? []).map((slice) => ({
-    name: slice.category,
+    name: labelFor ? labelFor(slice.category) : slice.category,
     value: toChartNumber(slice.totalAmount),
   }));
   return chartType === 'pie'

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import * as echarts from 'echarts';
 import type { ECharts } from 'echarts';
 import { formatMoney, formatNumber, formatRatio } from '@/core/format';
+import { useDictStore } from '@/stores/dict';
 import { fetchTradeSummary } from './api';
 import {
   buildDailyTradeOption,
@@ -24,6 +25,7 @@ const summary = ref<TradeSummaryDto | null>(null);
 const loading = ref(false);
 const dimension = ref<TradeSummaryDimension>('TRAN_SIDE');
 const chartType = ref<TradeDistChartType>('bar');
+const dictStore = useDictStore();
 const dailyChartEl = ref<HTMLDivElement | null>(null);
 const distChartEl = ref<HTMLDivElement | null>(null);
 let dailyChart: ECharts | null = null;
@@ -32,6 +34,19 @@ let requestSeq = 0;
 
 const dailyPoints = computed(() => summary.value?.dailySeries ?? []);
 const distributions = computed(() => summary.value?.distributions ?? []);
+
+/** 分布维度对应的字典类型（仅展示翻译，图表点击无联动传参）。 */
+const distDictType = computed<string | null>(() => {
+  if (dimension.value === 'TRAN_SIDE') return 'TRAN_SIDE';
+  if (dimension.value === 'TRADE_MARKET') return 'TRADE_MARKET';
+  return null;
+});
+
+function displayCategory(category: string | null | undefined): string {
+  if (!category) return '--';
+  const dictType = distDictType.value;
+  return dictType ? dictStore.translateDict(dictType, category) : category;
+}
 
 function kpiCount(value: number | undefined): string {
   return formatNumber(value ?? null, 0);
@@ -95,7 +110,10 @@ function renderDistChart(): void {
     distChart.clear();
     return;
   }
-  distChart.setOption(buildTradeDistOption(distributions.value, chartType.value), true);
+  const labelFor = distDictType.value
+    ? (category: string): string => dictStore.translateDict(distDictType.value ?? '', category)
+    : undefined;
+  distChart.setOption(buildTradeDistOption(distributions.value, chartType.value, labelFor), true);
 }
 
 function renderCharts(): void {
@@ -115,7 +133,7 @@ watch(
   },
   { immediate: true },
 );
-watch([summary, dimension, chartType], () => {
+watch([summary, dimension, chartType, () => dictStore.index], () => {
   void nextTick(renderCharts);
 }, { deep: true });
 
@@ -200,7 +218,11 @@ onUnmounted(() => {
             empty-text="暂无分布数据"
             row-key="category"
           >
-            <el-table-column label="分类" prop="category" min-width="140" />
+            <el-table-column label="分类" min-width="140">
+              <template #default="{ row }">
+                {{ displayCategory(row.category) }}
+              </template>
+            </el-table-column>
             <el-table-column label="成交金额" align="right" min-width="120">
               <template #default="{ row }">
                 {{ kpiMoney(row.totalAmount) }}

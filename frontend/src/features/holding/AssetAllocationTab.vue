@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import * as echarts from 'echarts';
 import type { ECharts } from 'echarts';
 import { Grid, PieChart } from '@element-plus/icons-vue';
@@ -7,6 +7,7 @@ import { formatMoney, formatNumber, formatRatio, formatText } from '@/core/forma
 import { useContextStore } from '@/stores/context';
 import { fetchHoldingAllocation, fetchHoldingAllocationDetails } from './api';
 import { buildPieOption, buildTreemapOption } from './allocationChartOption';
+import { useCategoryDict } from './categoryDict';
 import type { AllocationChartType, AllocationDimension, AllocationSliceDto, HoldingDetailRowDto, PenetrationMode } from './types';
 
 interface DetailColumn { label: string; key: keyof HoldingDetailRowDto; kind: 'text' | 'number' | 'money' | 'ratio' | 'port'; minWidth: number }
@@ -58,6 +59,14 @@ function baseQuery(): { portIds: string[]; bizDate: string } | null {
   const bizDate = context.dateRange[1] ?? '';
   return portIds.length === 0 || !bizDate ? null : { portIds, bizDate };
 }
+
+const {
+  dictStore, displayCategory, chartLabelFor, buildLabelIndex,
+} = useCategoryDict(dimension);
+
+/** 图表展示名 -> 原始码值映射：点击联动回查 rawCode，严禁把中文传给后端。 */
+const labelToCategory = computed<Map<string, string>>(() =>
+  buildLabelIndex(slices.value.map((slice) => slice.category)));
 
 async function loadAllocation(): Promise<void> {
   const base = baseQuery();
@@ -131,7 +140,16 @@ function sliceRowClass({ row }: { row: AllocationSliceDto }): string {
 
 function detailCell(row: HoldingDetailRowDto, col: DetailColumn): string {
   const value = row[col.key];
-  if (col.kind === 'text') return formatText(typeof value === 'string' ? value : null);
+  if (col.kind === 'text') {
+    const raw = typeof value === 'string' ? value : null;
+    if (col.key === 'accountClassType') {
+      return dictStore.translateDict('ACCOUNT_CLASS_TYPE', raw);
+    }
+    if (col.key === 'penetrateType') {
+      return dictStore.translateDict('PENETRATE_TYPE', raw);
+    }
+    return formatText(raw);
+  }
   if (col.kind === 'ratio') return formatRatio(value, true);
   if (col.kind === 'number') return formatNumber(value, 2);
   return formatMoney(value);
@@ -143,7 +161,10 @@ function handleDetailSizeChange(nextSize: number): void { detailSize.value = nex
 function handleChartClick(params: unknown): void {
   if (typeof params !== 'object' || params === null) return;
   const name = (params as ChartClickParams).name;
-  if (typeof name === 'string' && name.length > 0) toggleCategory(name);
+  if (typeof name !== 'string' || name.length === 0) return;
+  // 图表展示名可能是翻译标签，联动过滤回查原始码值
+  const raw = labelToCategory.value.get(name) ?? name;
+  toggleCategory(raw);
 }
 
 function renderChart(): void {
@@ -153,9 +174,10 @@ function renderChart(): void {
     chart.on('click', handleChartClick);
   }
   if (slices.value.length === 0) { chart.clear(); return; }
+  const labelFor = chartLabelFor();
   const option = chartType.value === 'pie'
-    ? buildPieOption(slices.value, selectedCategory.value)
-    : buildTreemapOption(slices.value, selectedCategory.value);
+    ? buildPieOption(slices.value, selectedCategory.value, labelFor ?? undefined)
+    : buildTreemapOption(slices.value, selectedCategory.value, labelFor ?? undefined);
   chart.setOption(option, true);
 }
 
@@ -171,7 +193,7 @@ watch(
   },
   { immediate: true },
 );
-watch([slices, selectedCategory, chartType], () => { void nextTick(renderChart); }, { deep: true });
+watch([slices, selectedCategory, chartType, () => dictStore.index], () => { void nextTick(renderChart); }, { deep: true });
 
 onMounted(() => {
   window.addEventListener('resize', handleResize);
@@ -211,7 +233,9 @@ onUnmounted(() => {
         <el-table v-loading="allocationLoading" :data="slices" border stripe size="small"
           empty-text="暂无资产配置数据" row-key="category" :row-class-name="sliceRowClass"
           @row-click="handleSliceClick">
-          <el-table-column label="分类名称" prop="category" min-width="140" />
+          <el-table-column label="分类名称" min-width="140">
+            <template #default="{ row }">{{ displayCategory(row.category) }}</template>
+          </el-table-column>
           <el-table-column label="全价市值" align="right" min-width="120">
             <template #default="{ row }">{{ formatMoney(row.fullMv) }}</template>
           </el-table-column>
@@ -227,7 +251,9 @@ onUnmounted(() => {
       <div class="panel-head">
         <span class="panel-title">持仓明细</span>
         <div v-if="selectedCategory" class="filter-area">
-          <el-tag closable type="primary" @close="clearCategory">已选分类：{{ selectedCategory }}</el-tag>
+          <el-tag closable type="primary" @close="clearCategory">
+            已选分类：{{ displayCategory(selectedCategory) }}
+          </el-tag>
           <el-button link type="primary" size="small" @click="clearCategory">清除过滤</el-button>
         </div>
       </div>

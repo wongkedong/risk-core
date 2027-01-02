@@ -80,11 +80,12 @@ function buildTooltipFormatter(
   };
 }
 
-/** 生成持仓时序 ECharts 配置：支持堆叠面积/折线形态与市值/占比双口径。 */
+/** 生成持仓时序 ECharts 配置：支持堆叠面积/折线形态与市值/占比双口径（labelFor 仅作用于展示名）。 */
 export function buildHoldingSeriesOption(
   data: HoldingSeriesDto | null | undefined,
   valueMode: HoldingSeriesValueMode,
   chartType: HoldingSeriesChartType,
+  labelFor?: (category: string) => string,
 ): EChartsOption {
   const dates = data?.dates ?? [];
   const items = data?.series ?? [];
@@ -93,7 +94,7 @@ export function buildHoldingSeriesOption(
     const rawValues = valueMode === 'ratio' ? item.ratioValues : item.mvValues;
     const values = dates.map((_, index) => toChartNumber(rawValues?.[index] ?? null));
     return {
-      name: item.category,
+      name: labelFor ? labelFor(item.category) : item.category,
       type: 'line' as const,
       data: values,
       symbol: isArea ? 'none' : 'circle',
@@ -112,7 +113,7 @@ export function buildHoldingSeriesOption(
     grid: { left: 16, right: 24, top: 48, bottom: 24, containLabel: true },
     legend: {
       type: 'scroll',
-      data: items.map((item) => item.category),
+      data: items.map((item) => (labelFor ? labelFor(item.category) : item.category)),
       top: 4,
       left: 8,
       right: 8,

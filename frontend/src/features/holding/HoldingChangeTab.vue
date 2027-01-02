@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { formatDate, formatMoney, formatNumber, formatRatio, formatText, type NumericInput } from '@/core/format';
 import { fetchHoldingChangeTrades, fetchHoldingChanges } from './api';
+import { useCategoryDict } from './categoryDict';
 import type {
   AllocationDimension, HoldingChangeDto, HoldingChangeItemDto,
   HoldingChangeTradeRowDto, PenetrationMode,
@@ -31,6 +32,7 @@ const tradeTotal = ref(0);
 const tradePage = ref(1);
 const tradeSize = ref(20);
 const tradeLoading = ref(false);
+const { dictStore, displayCategory } = useCategoryDict(dimension);
 let changeSeq = 0;
 let tradeSeq = 0;
 
@@ -40,6 +42,10 @@ const rangeText = computed(() => {
   const end = changeData.value?.endDate || props.dateRange[1] || '--';
   return `${start} -> ${end}`;
 });
+
+function displayTradeField(dictType: string, raw: string | null): string {
+  return dictStore.translateDict(dictType, raw);
+}
 
 function toNumeric(value: NumericInput): number | null {
   if (value === null || value === undefined) return null;
@@ -166,7 +172,9 @@ watch(
       <el-table v-loading="loadingChanges" :data="changeItems" border stripe size="small"
         empty-text="暂无持仓变动数据" row-key="category" :row-class-name="changeRowClass"
         @row-click="handleSelectCategory">
-        <el-table-column prop="category" label="分类名称" min-width="140" />
+        <el-table-column label="分类名称" min-width="140">
+          <template #default="{ row }">{{ displayCategory(row.category) }}</template>
+        </el-table-column>
         <el-table-column label="期初市值" align="right" min-width="130">
           <template #default="{ row }">{{ formatMoney(row.startMv) }}</template>
         </el-table-column>
@@ -199,7 +207,7 @@ watch(
       <div class="panel-head">
         <div class="trade-title-line">
           <span class="panel-title">直投交易明细</span>
-          <span v-if="selectedCategory" class="selected-tag">已选分类：{{ selectedCategory }}</span>
+          <span v-if="selectedCategory" class="selected-tag">已选分类：{{ displayCategory(selectedCategory) }}</span>
           <span v-if="penetrationMode !== 'DIRECT'" class="penetration-hint">
             交易明细仅含组合直投资产交易，不含专户穿透底层交易
           </span>
@@ -224,13 +232,13 @@ watch(
             <template #default="{ row }">{{ formatDate(row.tranDate) }}</template>
           </el-table-column>
           <el-table-column label="交易方向" min-width="90">
-            <template #default="{ row }">{{ formatText(row.tranSide) }}</template>
+            <template #default="{ row }">{{ displayTradeField('TRAN_SIDE', row.tranSide) }}</template>
           </el-table-column>
           <el-table-column label="交易市场" min-width="90">
-            <template #default="{ row }">{{ formatText(row.tradeMarket) }}</template>
+            <template #default="{ row }">{{ displayTradeField('TRADE_MARKET', row.tradeMarket) }}</template>
           </el-table-column>
           <el-table-column label="币种" min-width="70">
-            <template #default="{ row }">{{ formatText(row.curCode) }}</template>
+            <template #default="{ row }">{{ displayTradeField('CUR_CODE', row.curCode) }}</template>
           </el-table-column>
           <el-table-column label="成交数量" align="right" min-width="110">
             <template #default="{ row }">{{ formatNumber(row.longQuantity, 2) }}</template>

@@ -15,6 +15,7 @@ public class MetaMetricEntity {
     private String sourceColumn;
     private String valueType;
     private String entityGrain;
+    private String dictType;
     private String formatType;
     private Integer decimalPlaces;
     private String unit;
@@ -104,6 +105,14 @@ public class MetaMetricEntity {
 
     public void setEntityGrain(String entityGrain) {
         this.entityGrain = entityGrain;
+    }
+
+    public String getDictType() {
+        return dictType;
+    }
+
+    public void setDictType(String dictType) {
+        this.dictType = dictType;
     }
 
     public String getFormatType() {

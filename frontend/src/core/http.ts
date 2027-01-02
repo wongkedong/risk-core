@@ -56,6 +56,9 @@ function rejectError(
 ): Promise<never> {
   if (unauthorized) {
     authConfig.onUnauthorized?.();
+  } else if (httpStatus === 403 || code === 'FORBIDDEN') {
+    // 越权访问统一轻提示，绝不跳转孤立 403 报错页
+    ElMessage.warning('权限不足');
   } else {
     ElMessage.error(message);
   }

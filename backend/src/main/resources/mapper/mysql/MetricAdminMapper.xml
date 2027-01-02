@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.platform.metric.mapper.mysql.MetricAdminMapper">
+
+    <resultMap id="adminMetricResultMap" type="com.risk.platform.metric.entity.MetaMetricEntity">
+        <id property="metricCode" column="metric_code"/>
+        <result property="metricName" column="metric_name"/>
+        <result property="categoryCode" column="category_code"/>
+        <result property="categoryName" column="category_name"/>
+        <result property="sourceGroup" column="source_group"/>
+        <result property="metricKind" column="metric_kind"/>
+        <result property="sourceTable" column="source_table"/>
+        <result property="sourceColumn" column="source_column"/>
+        <result property="valueType" column="value_type"/>
+        <result property="entityGrain" column="entity_grain"/>
+        <result property="dictType" column="dict_type"/>
+        <result property="formatType" column="format_type"/>
+        <result property="decimalPlaces" column="decimal_places"/>
+        <result property="unit" column="unit"/>
+        <result property="trendCapable" column="trend_capable"/>
+        <result property="description" column="description"/>
+        <result property="status" column="status"/>
+    </resultMap>
+
+    <resultMap id="assignmentResultMap" type="com.risk.platform.metric.dto.MetricModuleAssignmentDto">
+        <result property="moduleKey" column="module_key"/>
+        <result property="metricCode" column="metric_code"/>
+    </resultMap>
+
+    <sql id="metricColumns">
+        metric_code, metric_name, category_code, category_name, source_group, metric_kind,
+        source_table, source_column, value_type, entity_grain, dict_type,
+        format_type, decimal_places, unit, trend_capable, description, status
+    </sql>
+
+    <select id="listAllMetrics" resultMap="adminMetricResultMap">
+        SELECT <include refid="metricColumns"/>
+        FROM meta_metric
+        ORDER BY metric_code ASC
+    </select>
+
+    <select id="findByCode" resultMap="adminMetricResultMap">
+        SELECT <include refid="metricColumns"/>
+        FROM meta_metric
+        WHERE metric_code = #{metricCode}
+        LIMIT 1
+    </select>
+
+    <insert id="insertMetric" parameterType="com.risk.platform.metric.entity.MetaMetricEntity">
+        INSERT INTO meta_metric
+          (metric_code, metric_name, category_code, category_name, source_group, metric_kind,
+           source_table, source_column, value_type, entity_grain, dict_type,
+           format_type, decimal_places, unit, trend_capable, description, status)
+        VALUES
+          (#{metricCode}, #{metricName}, #{categoryCode}, #{categoryName}, #{sourceGroup}, #{metricKind},
+           #{sourceTable}, #{sourceColumn}, #{valueType}, #{entityGrain}, #{dictType},
+           #{formatType}, #{decimalPlaces}, #{unit}, #{trendCapable}, #{description}, #{status})
+    </insert>
+
+    <update id="updateMetric" parameterType="com.risk.platform.metric.entity.MetaMetricEntity">
+        UPDATE meta_metric
+        SET metric_name = #{metricName},
+            category_code = #{categoryCode},
+            category_name = #{categoryName},
+            source_group = #{sourceGroup},
+            metric_kind = #{metricKind},
+            source_table = #{sourceTable},
+            source_column = #{sourceColumn},
+            value_type = #{valueType},
+            entity_grain = #{entityGrain},
+            dict_type = #{dictType},
+            format_type = #{formatType},
+            decimal_places = #{decimalPlaces},
+            unit = #{unit},
+            trend_capable = #{trendCapable},
+            description = #{description},
+            status = #{status}
+        WHERE metric_code = #{metricCode}
+    </update>
+
+    <delete id="deleteMetric">
+        DELETE FROM meta_metric WHERE metric_code = #{metricCode}
+    </delete>
+
+    <select id="listModuleAssignments" resultMap="assignmentResultMap">
+        SELECT module_key, metric_code
+        FROM meta_module_metric
+        ORDER BY module_key ASC, metric_code ASC
+    </select>
+
+    <select id="findModuleKeysByMetricCode" resultType="string">
+        SELECT module_key
+        FROM meta_module_metric
+        WHERE metric_code = #{metricCode}
+        ORDER BY module_key ASC
+    </select>
+
+    <insert id="insertModuleAssignment">
+        INSERT INTO meta_module_metric (module_key, metric_code, default_visible, default_trend, sort_order, enabled)
+        VALUES (#{moduleKey}, #{metricCode}, 0, 0, 0, 1)
+        ON DUPLICATE KEY UPDATE enabled = 1
+    </insert>
+
+    <delete id="deleteModuleAssignments">
+        DELETE FROM meta_module_metric WHERE metric_code = #{metricCode}
+    </delete>
+
+    <select id="countSystemTemplateUsage" resultType="long">
+        SELECT COUNT(*)
+        FROM user_metric_template
+        WHERE scope = 'SYSTEM'
+          AND metric_codes_json LIKE CONCAT('%"', #{metricCode}, '"%')
+    </select>
+
+    <select id="listRegisteredColumns" resultType="string">
+        SELECT DISTINCT source_column
+        FROM meta_metric
+        WHERE metric_kind = 'DIRECT_COLUMN'
+          AND source_table = #{tableName}
+          AND source_column != ''
+        ORDER BY source_column ASC
+    </select>
+
+    <resultMap id="systemTemplateResultMap" type="com.risk.platform.metric.entity.UserMetricTemplateEntity">
+        <id property="id" column="id"/>
+        <result property="moduleKey" column="module_key"/>
+        <result property="templateName" column="template_name"/>
+        <result property="scope" column="scope"/>
+        <result property="ownerUserId" column="owner_user_id"/>
+        <result property="isSystemDefault" column="is_system_default"/>
+        <result property="metricCodesJson" column="metric_codes_json"/>
+        <result property="trendMetricCodesJson" column="trend_metric_codes_json"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <sql id="templateColumns">
+        id, module_key, template_name, scope, owner_user_id, is_system_default,
+        metric_codes_json, trend_metric_codes_json, created_at, updated_at
+    </sql>
+
+    <select id="findSystemTemplates" resultMap="systemTemplateResultMap">
+        SELECT <include refid="templateColumns"/>
+        FROM user_metric_template
+        WHERE module_key = #{moduleKey}
+          AND scope = 'SYSTEM'
+        ORDER BY id ASC
+    </select>
+
+    <select id="countSystemTemplates" resultType="long">
+        SELECT COUNT(*)
+        FROM user_metric_template
+        WHERE module_key = #{moduleKey}
+          AND scope = 'SYSTEM'
+    </select>
+
+    <select id="countSystemDefaults" resultType="long">
+        SELECT COUNT(*)
+        FROM user_metric_template
+        WHERE module_key = #{moduleKey}
+          AND scope = 'SYSTEM'
+          AND is_system_default = 1
+          <if test="excludeId != null">
+              AND id != #{excludeId}
+          </if>
+    </select>
+
+    <update id="updateSystemTemplate" parameterType="com.risk.platform.metric.entity.UserMetricTemplateEntity">
+        UPDATE user_metric_template
+        SET template_name = #{templateName},
+            is_system_default = #{isSystemDefault},
+            metric_codes_json = #{metricCodesJson},
+            trend_metric_codes_json = #{trendMetricCodesJson}
+        WHERE id = #{id}
+          AND scope = 'SYSTEM'
+    </update>
+
+    <update id="setSystemDefaultExclusive">
+        UPDATE user_metric_template
+        SET is_system_default = CASE WHEN id = #{keepId} THEN 1 ELSE 0 END
+        WHERE module_key = #{moduleKey}
+          AND scope = 'SYSTEM'
+    </update>
+</mapper>

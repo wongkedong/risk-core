@@ -2,6 +2,7 @@ package com.risk.platform.metric.projector;
 
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
+import com.risk.platform.metric.dto.CkColumnInfoDto;
 import com.risk.platform.metric.dto.MetricDefDto;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -198,6 +199,20 @@ public class CkMetricProjector {
         RowMapper<TradeProjectedRow> rowMapper =
                 (rs, rowNum) -> CkTradeProjectorHelper.mapTradeRow(rs, defs);
         return ckJdbcTemplate.query(sql, params, rowMapper);
+    }
+
+    /** 管理端只读探查：查询 CK system.columns 返回物理列名、类型与注释（列顺序升序）。 */
+    public List<CkColumnInfoDto> listTableColumns(RegisteredCkTable table) {
+        if (table == null) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "table 不能为空");
+        }
+        String sql = "SELECT name, type, comment FROM system.columns"
+                + " WHERE database = currentDatabase() AND table = :tableName"
+                + " ORDER BY position ASC";
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("tableName", table.tableName());
+        return ckJdbcTemplate.query(sql, params, (rs, rowNum) -> new CkColumnInfoDto(
+                rs.getString("name"), rs.getString("type"), rs.getString("comment"), false));
     }
 
     /** 证券关键字预查：模糊匹配 dwd_ast_info 证券代码/简称并返回候选 SEC_ID，严禁 CK JOIN。 */

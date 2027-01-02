@@ -35,6 +35,10 @@ final class MetricGrainPolicy {
                 ? GRAIN_PORTFOLIO : grain.trim().toUpperCase(Locale.ROOT);
     }
 
+    static boolean isKnownModule(String moduleKey) {
+        return moduleKey != null && MODULE_ALLOWED_GRAINS.containsKey(moduleKey);
+    }
+
     static boolean isAllowedForModule(String moduleKey, String grain) {
         Set<String> allowed = MODULE_ALLOWED_GRAINS.get(moduleKey);
         if (allowed == null) {

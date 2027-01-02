@@ -1,5 +1,6 @@
 import type { Component } from 'vue';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import AppShell from '@/components/AppShell.vue';
 import { getDefaultHomePath, getMenuGroups } from '@/core/navigation';
 import { useAuthStore } from '@/stores/auth';
@@ -10,6 +11,9 @@ const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
   overview: () => import('@/features/overview/OverviewPage.vue'),
   holding: () => import('@/features/holding/HoldingPage.vue'),
   trade: () => import('@/features/trade/TradePage.vue'),
+  'admin-metrics': () => import('@/features/admin/AdminMetricPage.vue'),
+  'admin-templates': () => import('@/features/admin/AdminTemplatePage.vue'),
+  'admin-dicts': () => import('@/features/admin/AdminDictPage.vue'),
 };
 
 const menuRoutes: RouteRecordRaw[] = getMenuGroups().flatMap((group) =>
@@ -26,6 +30,7 @@ const menuRoutes: RouteRecordRaw[] = getMenuGroups().flatMap((group) =>
         title: item.label,
         menuKey: item.key,
         contextMode: item.contextMode,
+        requiresAdmin: group.requiresAdmin,
       },
     };
   }),
@@ -72,6 +77,11 @@ router.beforeEach(async (to) => {
   }
   if (!authStore.isAuthenticated()) {
     return { path: '/login' };
+  }
+  // 管理路由守卫：非管理员轻提示并平滑回退产品总览，绝不跳转孤立 403 报错页
+  if (to.meta.requiresAdmin === true && !authStore.isAdmin) {
+    ElMessage.warning('权限不足，仅管理员可访问');
+    return { path: '/portfolio/overview' };
   }
   return true;
 });

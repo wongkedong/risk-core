@@ -20,6 +20,8 @@ export interface MetricDefDto {
   trendCapable: boolean;
   description: string;
   sortOrder: number;
+  /** 码值类指标关联的字典类型（sys_dict.dict_type），渲染层据此翻译。 */
+  dictType?: string | null;
 }
 
 /** 模板出参 DTO（与 MetricTemplateDto 对齐）。 */

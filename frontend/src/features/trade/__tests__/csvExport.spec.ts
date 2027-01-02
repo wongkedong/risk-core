@@ -4,7 +4,7 @@ import { buildTradeRecordsCsv } from '../csvExport';
 import type { TradeMetricRow } from '../types';
 
 function def(code: string, name: string, formatType: MetricDefDto['formatType'],
-  decimalPlaces = 2, unit = ''): MetricDefDto {
+  decimalPlaces = 2, unit = '', dictType?: string): MetricDefDto {
   return {
     metricCode: code,
     metricName: name,
@@ -17,6 +17,7 @@ function def(code: string, name: string, formatType: MetricDefDto['formatType'],
     trendCapable: false,
     description: '',
     sortOrder: 1,
+    dictType,
   };
 }
 
@@ -81,5 +82,30 @@ describe('features/trade/csvExport', () => {
     const csv = buildTradeRecordsCsv([], CATALOG, ['long_amount', 'missing_code']);
 
     expect(csv).toBe('\uFEFF产品名称,交易日期,证券名称,证券代码,交易金额');
+  });
+
+  it('dictType 列同步输出中文标签：命中翻译、空值 --、未命中回退原码', () => {
+    const dictCatalog: MetricDefDto[] = [def('tran_side', '交易方向', 'TEXT', 2, '', 'TRAN_SIDE')];
+    const formatDict = (dictType: string, rawCode: string | null | undefined): string => {
+      if (rawCode === null || rawCode === undefined || rawCode.trim() === '') return '--';
+      const labels: Record<string, string> = { T01: '买入', T02: '卖出' };
+      return dictType === 'TRAN_SIDE' ? (labels[rawCode] ?? rawCode) : rawCode;
+    };
+
+    const csv = buildTradeRecordsCsv(
+      [
+        makeRow({ items: [{ metricCode: 'tran_side', numericValue: null, textValue: 'T01' }] }),
+        makeRow({ items: [{ metricCode: 'tran_side', numericValue: null, textValue: null }] }),
+        makeRow({ items: [{ metricCode: 'tran_side', numericValue: null, textValue: 'T99' }] }),
+      ],
+      dictCatalog,
+      ['tran_side'],
+      formatDict,
+    );
+    const lines = csv.split('\r\n');
+
+    expect(lines[1]).toBe('稳健一号,2026-01-15,测试证券,000001,买入');
+    expect(lines[2]).toBe('稳健一号,2026-01-15,测试证券,000001,--');
+    expect(lines[3]).toBe('稳健一号,2026-01-15,测试证券,000001,T99');
   });
 });

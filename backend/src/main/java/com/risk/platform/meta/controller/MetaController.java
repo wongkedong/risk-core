@@ -1,7 +1,7 @@
 package com.risk.platform.meta.controller;
 
 import com.risk.common.Result;
-import com.risk.platform.meta.dto.DictItemDto;
+import com.risk.platform.auth.AdminAccessPolicy;
 import com.risk.platform.meta.dto.PortfolioItemDto;
 import com.risk.platform.meta.dto.SystemContextDto;
 import com.risk.platform.meta.dto.UpdatePlatformDateRequest;
@@ -24,9 +24,11 @@ import java.util.List;
 public class MetaController {
 
     private final MetaService metaService;
+    private final AdminAccessPolicy adminAccessPolicy;
 
-    public MetaController(MetaService metaService) {
+    public MetaController(MetaService metaService, AdminAccessPolicy adminAccessPolicy) {
         this.metaService = metaService;
+        this.adminAccessPolicy = adminAccessPolicy;
     }
 
     @GetMapping("/system-context")
@@ -36,6 +38,7 @@ public class MetaController {
 
     @PutMapping("/platform-date")
     public Result<SystemContextDto> updatePlatformDate(@Valid @RequestBody UpdatePlatformDateRequest request) {
+        adminAccessPolicy.assertAdmin();
         return Result.ok(metaService.updatePlatformDate(request.getPlatformDate()));
     }
 
@@ -43,10 +46,5 @@ public class MetaController {
     public Result<List<PortfolioItemDto>> listPortfolios(
             @RequestParam(value = "keyword", required = false) String keyword) {
         return Result.ok(metaService.listPortfolios(keyword));
-    }
-
-    @GetMapping("/dicts")
-    public Result<List<DictItemDto>> listDicts(@RequestParam("dictType") String dictType) {
-        return Result.ok(metaService.listDictItems(dictType));
     }
 }

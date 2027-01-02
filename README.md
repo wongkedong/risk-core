@@ -16,7 +16,16 @@ docker compose -f deploy/mysql/docker-compose.yml up -d
 docker exec -i risk-mvp-mysql mysql -uroot -prisk_mvp_root -e "USE risk_mvp; SHOW TABLES; SELECT username, data_scope FROM sys_user;"
 ```
 
-默认端口 `3307`，库 `risk_mvp`，账号 `root / risk_mvp_root`，初始化脚本位于 `deploy/mysql/init/`。预置测试账号：`tester / Risk@123456`。
+默认端口 `3307`，库 `risk_mvp`，账号 `root / risk_mvp_root`，初始化脚本位于 `deploy/mysql/init/`（按编号顺序执行；Phase 4A 的 `10_rbac_and_dict_schema.sql` 幂等，可重复执行）。
+
+预置双角色测试账号（密码均为 `Risk@123456`）：
+
+| 账号 | 角色 | 权限范围 |
+| :--- | :--- | :--- |
+| `tester` | `ADMIN` | 全部「投资分析」菜单 + 修改右上角平台日 + 「系统管理 / 基础配置」（指标库管理、系统模板管理、数据字典管理）全部功能 |
+| `analyst` | `USER` | 仅「投资分析」菜单，平台日只读；不可见「系统管理」，手动访问 `/admin/**` 弹“权限不足”并回退产品总览，调用管理接口返回 HTTP 403 |
+
+`analyst` 默认授权测试组合 `0000000`、`0900099C93`（`sys_user_portfolio`，可在库中自行增删）。
 
 ## 3. 配置并启动后端
 
@@ -60,7 +69,15 @@ pnpm run dev
 
 开发态 `/api` 代理至 `http://localhost:8080`；若后端使用其他端口，可执行 `VITE_API_TARGET=http://localhost:8081 pnpm run dev`。登录后默认进入 `/portfolio/overview`（支持左侧常驻 / 顶部悬浮导航切换与多标签页管理）。
 
-## 5. 生产打包与 Nginx 交付
+## 5. 系统管理后台（仅 ADMIN）
+
+左侧导航「系统管理 / 基础配置」分组仅 `tester(ADMIN)` 可见（普通用户隐藏，路由守卫与 HTTP 403 拦截统一轻提示“权限不足”，绝不跳转孤立 403 报错页）：
+
+- **指标库管理**（`/admin/metrics`）：探查已注册 ClickHouse 表（`RegisteredCkTable` 白名单）与 `system.columns` 物理列，零代码上架/编辑/停用指标并分配模块；保存后前后端缓存自动热刷新，切回投研页即时生效。
+- **系统模板管理**（`/admin/templates`）：按模块维护 `SYSTEM` 预置模板的展示列顺序、默认走势列与默认模板（每模块至少保留一套 SYSTEM 默认模板，留底护栏自动拦截）。
+- **数据字典管理**（`/admin/dicts`）：维护 `sys_dict` 码值中文标签（新增/编辑/启停/删除），保存后全站渲染层翻译与 CSV 导出即时生效；码值展示翻译，筛选与联动传参保持原始码值。
+
+## 6. 生产打包与 Nginx 交付
 
 ```bash
 cd frontend && pnpm run build
@@ -80,7 +97,7 @@ curl http://127.0.0.1/api/health
 docker run --rm -v "$(pwd)/deploy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.27-alpine nginx -t
 ```
 
-## 6. 全栈一键自检
+## 7. 全栈一键自检
 
 ```bash
 # Linux / macOS
@@ -92,8 +109,8 @@ powershell -ExecutionPolicy Bypass -File scripts/arch-check.ps1
 
 串联后端 `mvn test`（含 `ArchitectureGuardTest`、`CkMapperLintTest`）、Java 行数巡检、前端 `vue-tsc --noEmit` / ESLint / Vitest 与 `.ts`/`.vue` 行数巡检（软上限 300 行、硬上限 500 行）。
 
-## 7. 规范与文档索引
+## 8. 规范与文档索引
 
 - 全局架构宪法与红线：`AGENTS.md`（AI 规则薄入口：`.codebuddy/rules/arch.mdc`）
 - 前端新增子模块与菜单操作手册：`docs/rules/frontend-dev-guide.md`
-- 阶段规格文档：`docs/phase0/`、`docs/phase1/`、`docs/phase2/`、`docs/phase2b/`、`docs/phase2c/`、`docs/phase3a/`
+- 阶段规格文档：`docs/phase0/`、`docs/phase1/`、`docs/phase2/`、`docs/phase2b/`、`docs/phase2c/`、`docs/phase3a/`、`docs/phase4a/`

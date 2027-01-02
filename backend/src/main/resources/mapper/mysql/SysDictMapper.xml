@@ -1,20 +1,78 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.risk.platform.meta.mapper.mysql.SysDictMapper">
+<mapper namespace="com.risk.platform.dict.mapper.mysql.SysDictMapper">
 
-    <resultMap id="dictItemResultMap" type="com.risk.platform.meta.dto.DictItemDto">
+    <resultMap id="sysDictResultMap" type="com.risk.platform.dict.entity.SysDictEntity">
+        <id property="id" column="id"/>
         <result property="dictType" column="dict_type"/>
-        <result property="itemCode" column="item_code"/>
-        <result property="itemLabel" column="item_label"/>
+        <result property="dictCode" column="dict_code"/>
+        <result property="dictLabel" column="dict_label"/>
         <result property="sortOrder" column="sort_order"/>
+        <result property="enabled" column="enabled"/>
+        <result property="remark" column="remark"/>
+        <result property="updatedAt" column="updated_at"/>
     </resultMap>
 
-    <select id="findEnabledByType" resultMap="dictItemResultMap">
-        SELECT dict_type, item_code, item_label, sort_order
+    <sql id="allColumns">
+        id, dict_type, dict_code, dict_label, sort_order, enabled, remark, updated_at
+    </sql>
+
+    <select id="selectEnabledAll" resultMap="sysDictResultMap">
+        SELECT <include refid="allColumns"/>
         FROM sys_dict
-        WHERE dict_type = #{dictType}
-          AND status = 1
-        ORDER BY sort_order ASC, item_code ASC
+        WHERE enabled = 1
+        ORDER BY dict_type ASC, sort_order ASC, dict_code ASC
     </select>
+
+    <select id="selectPage" resultMap="sysDictResultMap">
+        SELECT <include refid="allColumns"/>
+        FROM sys_dict
+        <where>
+            <if test="dictType != null and dictType != ''">
+                AND dict_type = #{dictType}
+            </if>
+        </where>
+        ORDER BY dict_type ASC, sort_order ASC, dict_code ASC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countByType" resultType="long">
+        SELECT COUNT(*)
+        FROM sys_dict
+        <where>
+            <if test="dictType != null and dictType != ''">
+                AND dict_type = #{dictType}
+            </if>
+        </where>
+    </select>
+
+    <select id="findById" resultMap="sysDictResultMap">
+        SELECT <include refid="allColumns"/>
+        FROM sys_dict
+        WHERE id = #{id}
+        LIMIT 1
+    </select>
+
+    <insert id="insert" parameterType="com.risk.platform.dict.entity.SysDictEntity"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_dict (dict_type, dict_code, dict_label, sort_order, enabled, remark)
+        VALUES (#{dictType}, #{dictCode}, #{dictLabel}, #{sortOrder}, #{enabled}, #{remark})
+    </insert>
+
+    <update id="update" parameterType="com.risk.platform.dict.entity.SysDictEntity">
+        UPDATE sys_dict
+        SET dict_type = #{dictType},
+            dict_code = #{dictCode},
+            dict_label = #{dictLabel},
+            sort_order = #{sortOrder},
+            enabled = #{enabled},
+            remark = #{remark}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM sys_dict
+        WHERE id = #{id}
+    </delete>
 </mapper>

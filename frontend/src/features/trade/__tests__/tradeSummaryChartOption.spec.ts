@@ -94,4 +94,13 @@ describe('features/trade/tradeSummaryChartOption', () => {
     expect((seriesList(buildTradeDistOption([], 'bar'))[0].data ?? [])).toEqual([]);
     expect((seriesList(buildTradeDistOption([], 'pie'))[0].data ?? [])).toEqual([]);
   });
+
+  it('buildTradeDistOption labelFor 仅翻译展示名，不改动金额数据', () => {
+    const option = buildTradeDistOption(SLICES, 'bar', (category) =>
+      category === 'T0' ? '买入' : category);
+
+    const yAxis = option.yAxis as unknown as AxisLike;
+    expect(yAxis.data).toEqual(['买入', '未分类']);
+    expect(seriesList(option)[0].data).toEqual([1000, 250]);
+  });
 });

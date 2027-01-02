@@ -44,9 +44,14 @@ function sliceItemStyle(category: string, selectedCategory?: string | null): Cha
   return { opacity: 0.35 };
 }
 
-function buildChartData(slices: AllocationSliceDto[], selectedCategory?: string | null): ChartItem[] {
+function buildChartData(
+  slices: AllocationSliceDto[],
+  selectedCategory: string | null | undefined,
+  labelFor?: (category: string) => string,
+): ChartItem[] {
   return slices.map((slice) => ({
-    name: slice.category,
+    // 展示名可经 labelFor 翻译；点击联动仍由调用方回查原始码值
+    name: labelFor ? labelFor(slice.category) : slice.category,
     value: toNumber(slice.fullMv),
     itemStyle: sliceItemStyle(slice.category, selectedCategory),
   }));
@@ -57,17 +62,20 @@ function buildTooltipFormatter(total: number): (params: unknown) => string {
     const detail: TooltipParameters = typeof params === 'object' && params !== null
       ? params as TooltipParameters
       : {};
+    // 展示名已在图表数据侧经 labelFor 翻译
     const name = detail.name ?? '--';
     const value = typeof detail.value === 'number' ? detail.value : null;
     const ratio = value !== null && total > 0 ? value / total : null;
-    return `${name}<br/>全价市值：${formatMoney(value)}<br/>占比：${formatRatio(ratio, true)}`;
+    const display = typeof name === 'string' ? name : '--';
+    return `${display}<br/>全价市值：${formatMoney(value)}<br/>占比：${formatRatio(ratio, true)}`;
   };
 }
 
-/** 生成浅色主题饼图配置（支持点击分类高亮）。 */
+/** 生成浅色主题饼图配置（支持点击分类高亮，labelFor 仅作用于展示名）。 */
 export function buildPieOption(
   slices: AllocationSliceDto[],
   selectedCategory?: string | null,
+  labelFor?: (category: string) => string,
 ): EChartsOption {
   const total = totalValue(slices);
   return {
@@ -96,16 +104,17 @@ export function buildPieOption(
         center: ['38%', '52%'],
         avoidLabelOverlap: true,
         label: { show: true, formatter: '{b}\n{d}%', color: '#1E293B', fontSize: 12 },
-        data: buildChartData(slices, selectedCategory),
+        data: buildChartData(slices, selectedCategory, labelFor),
       },
     ],
   };
 }
 
-/** 生成浅色主题矩形树图配置（支持点击分类高亮）。 */
+/** 生成浅色主题矩形树图配置（支持点击分类高亮，labelFor 仅作用于展示名）。 */
 export function buildTreemapOption(
   slices: AllocationSliceDto[],
   selectedCategory?: string | null,
+  labelFor?: (category: string) => string,
 ): EChartsOption {
   const total = totalValue(slices);
   return {
@@ -130,7 +139,7 @@ export function buildTreemapOption(
         breadcrumb: { show: false },
         label: { show: true, formatter: '{b}\n{d}%', color: '#1E293B', fontSize: 12 },
         itemStyle: { borderColor: '#FFFFFF', borderWidth: 1, gapWidth: 2 },
-        data: buildChartData(slices, selectedCategory),
+        data: buildChartData(slices, selectedCategory, labelFor),
       },
     ],
   };

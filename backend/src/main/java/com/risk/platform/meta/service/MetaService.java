@@ -8,12 +8,10 @@ import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
 import com.risk.common.RequestContext;
 import com.risk.platform.auth.service.PortfolioAccessPolicy;
-import com.risk.platform.meta.dto.DictItemDto;
 import com.risk.platform.meta.dto.PortfolioItemDto;
 import com.risk.platform.meta.dto.SystemContextDto;
 import com.risk.platform.meta.mapper.ck.PortfolioMetaCkMapper;
 import com.risk.platform.meta.mapper.mysql.SysConfigMapper;
-import com.risk.platform.meta.mapper.mysql.SysDictMapper;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -37,7 +35,6 @@ public class MetaService {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final SysConfigMapper sysConfigMapper;
-    private final SysDictMapper sysDictMapper;
     private final PortfolioMetaCkMapper portfolioMetaCkMapper;
     private final PortfolioAccessPolicy portfolioAccessPolicy;
 
@@ -45,17 +42,11 @@ public class MetaService {
             .expireAfterWrite(10, TimeUnit.MINUTES)
             .maximumSize(32)
             .build();
-    private final Cache<String, List<DictItemDto>> dictCache = Caffeine.newBuilder()
-            .expireAfterWrite(10, TimeUnit.MINUTES)
-            .maximumSize(1000)
-            .build();
 
     public MetaService(SysConfigMapper sysConfigMapper,
-                       SysDictMapper sysDictMapper,
                        PortfolioMetaCkMapper portfolioMetaCkMapper,
                        PortfolioAccessPolicy portfolioAccessPolicy) {
         this.sysConfigMapper = sysConfigMapper;
-        this.sysDictMapper = sysDictMapper;
         this.portfolioMetaCkMapper = portfolioMetaCkMapper;
         this.portfolioAccessPolicy = portfolioAccessPolicy;
     }
@@ -78,20 +69,12 @@ public class MetaService {
     }
 
     /**
-     * 平台日写入权限钩子：当前阶段仅要求已登录用户放行，后续接入 ADMIN 角色拦截。
+     * 平台日写入服务层兜底校验登录态；ADMIN 角色校验由控制器层的 AdminAccessPolicy 完成并映射 HTTP 403。
      */
     private void assertPlatformDateWritable() {
-        // TODO(auth): 后续管理权限阶段在此校验 ADMIN 角色
         if (RequestContext.get() == null) {
             throw new BizException(ErrorCode.UNAUTHORIZED, "未登录");
         }
-    }
-
-    public List<DictItemDto> listDictItems(String dictType) {
-        if (dictType == null || dictType.isBlank()) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "dictType 不能为空");
-        }
-        return dictCache.get(dictType.trim(), this::loadDictItems);
     }
 
     public List<PortfolioItemDto> listPortfolios(String keyword) {
@@ -140,11 +123,6 @@ public class MetaService {
             throw new BizException(ErrorCode.NOT_FOUND, "配置项不存在: " + configKey);
         }
         return value;
-    }
-
-    private List<DictItemDto> loadDictItems(String dictType) {
-        List<DictItemDto> items = sysDictMapper.findEnabledByType(dictType);
-        return items == null ? List.of() : List.copyOf(items);
     }
 
     private List<PortfolioItemDto> loadPortfolioItems(LocalDate platformDate) {
@@ -201,9 +179,5 @@ public class MetaService {
 
     void clearPortfolioCache() {
         portfolioCache.invalidateAll();
-    }
-
-    void clearDictCache() {
-        dictCache.invalidateAll();
     }
 }

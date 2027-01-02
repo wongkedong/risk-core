@@ -1,5 +1,6 @@
 import { formatDate, formatMetricValue } from '@/core/format';
 import type { MetricDefDto } from '@/core/metricGrouping';
+import type { DictTranslate } from '@/stores/dict';
 import type { TradeMetricRow } from './types';
 
 function escapeCell(cell: string): string {
@@ -18,22 +19,33 @@ function resolveColumns(catalog: MetricDefDto[], selectedCodes: string[]): Metri
   return columns;
 }
 
-function metricCell(row: TradeMetricRow, def: MetricDefDto): string {
+function metricCell(row: TradeMetricRow, def: MetricDefDto, formatDict?: DictTranslate): string {
   const item = row.items?.find((entry) => entry.metricCode === def.metricCode);
-  return formatMetricValue(
+  const formatted = formatMetricValue(
     item?.numericValue ?? null,
     item?.textValue ?? null,
     def.formatType,
     def.decimalPlaces,
     def.unit,
   );
+  // 码值类指标同步输出中文标签；空值保持 --，未命中回退原始码值
+  if (formatDict && def.dictType && item) {
+    const rawCode = typeof item.numericValue === 'string' && item.numericValue.trim() !== ''
+      ? item.numericValue
+      : item.textValue;
+    if (rawCode !== null && rawCode !== undefined && String(rawCode).trim() !== '') {
+      return formatDict(def.dictType, rawCode);
+    }
+  }
+  return formatted;
 }
 
-/** 按当前模板列动态生成带 UTF-8 BOM 与 RFC 4180 转义的资产交易明细 CSV 全文。 */
+/** 按当前模板列动态生成带 UTF-8 BOM 与 RFC 4180 转义的资产交易明细 CSV 全文（可选字典翻译）。 */
 export function buildTradeRecordsCsv(
   rows: TradeMetricRow[],
   catalog: MetricDefDto[],
   selectedCodes: string[],
+  formatDict?: DictTranslate,
 ): string {
   const columns = resolveColumns(catalog, selectedCodes);
   const headers = [
@@ -46,7 +58,7 @@ export function buildTradeRecordsCsv(
       formatDate(row.tranDate),
       row.secName || '',
       row.secId || '',
-      ...columns.map((def) => metricCell(row, def)),
+      ...columns.map((def) => metricCell(row, def, formatDict)),
     ];
     return cells.map((cell) => escapeCell(cell)).join(',');
   });
@@ -59,9 +71,10 @@ export function exportTradeRecordsCsv(
   catalog: MetricDefDto[],
   selectedCodes: string[],
   filename = 'trade_asset_records.csv',
+  formatDict?: DictTranslate,
 ): void {
   const blob = new Blob(
-    [buildTradeRecordsCsv(rows, catalog, selectedCodes)],
+    [buildTradeRecordsCsv(rows, catalog, selectedCodes, formatDict)],
     { type: 'text/csv;charset=utf-8;' },
   );
   const url = URL.createObjectURL(blob);

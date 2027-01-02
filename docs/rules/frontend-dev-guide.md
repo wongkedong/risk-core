@@ -10,10 +10,10 @@
 ```text
 frontend/src/
 ├── core/          # 零业务依赖：types / http / format / navigation
-├── stores/        # 全局上下文：auth / context / metric
+├── stores/        # 全局上下文：auth / context / metric / dict
 ├── components/    # 跨页布局与纯展示组件（AppShell / NavDrawer / SubMenuTabs / ContextBar / MetricCard / MetricSectionGrid / MetricDataTable / MetricTrendPanel / MetricTemplateBar / MetricTemplateModal）
 ├── router/        # 由 MENU_REGISTRY + MENU_COMPONENTS 自动生成业务路由
-└── features/      # 业务垂直切片：auth / overview / holding / trade / <新增切片>
+└── features/      # 业务垂直切片：auth / overview / holding / trade / admin
 ```
 
 - 依赖方向：`features -> components / stores -> core`，单向自上而下，严禁反向依赖与同级互调。
@@ -50,9 +50,28 @@ core/navigation.ts (MENU_REGISTRY / getMenuGroups / getDefaultHomePath / findMen
 - `/`、已登录访问 `/login`、`/:pathMatch(.*)*` 均动态重定向至 `getDefaultHomePath()`，严禁保留旧扁平路径兼容。
 - `stores/context.ts` 是全站唯一筛选事实来源：`selectedPortIds: string[]`（最多 20 个，默认首个授权组合）+ `dateRange: [string, string]`（由平台日初始化）；切页、切模板、切视图时严禁重置或反向改写。单产品页面只读消费派生只读 getter `selectedPortId`（首项）与 `bizDate`（区间截止日）。
 
+### 3.1 「投资分析 / 系统管理」导航分组与权限轻提示规范
+
+- `MENU_REGISTRY` 固定两个主菜单分组，顶层为业务域而非页面：
+  - **投资分析**（`key: 'invest'`，`requiresAdmin: false`，`subTitle: '组合分析'`）：下挂产品总览 | 持仓分析 | 交易分析，`contextMode: 'portfolio-range'`。
+  - **系统管理**（`key: 'system'`，`requiresAdmin: true`，`subTitle: '基础配置'`）：下挂指标库管理 | 系统模板管理 | 数据字典管理，统一 `contextMode: 'none'` 自动隐藏顶部组合/日期筛选栏。
+- 分组显隐一律走 `getVisibleMenuGroups(isAdmin)`（`NavDrawer` 已内置）：`requiresAdmin: true` 的分组对普通用户整体隐藏，严禁在组件内手写角色判断散落各处。
+- 路由守卫（`router/index.ts`）：`to.meta.requiresAdmin === true && !authStore.isAdmin` 时调用 `ElMessage.warning('权限不足，仅管理员可访问')` 并返回 `{ path: '/portfolio/overview' }` 平滑回退，**绝不跳转孤立 403 报错死页**。
+- HTTP 拦截器（`core/http.ts`）：响应 `403` / `FORBIDDEN` 统一弹出“权限不足”轻提示并保持当前页面不崩溃，与路由守卫共同构成无死页权限闭环。
+- `stores/auth.ts` 的 `isAdmin` 计算属性（`roleCode === 'ADMIN'`）是唯一角色事实来源；`AppShell` 据此切换右上角平台日为管理员可编辑 / 普通用户只读文本。
+
+### 3.2 `stores/dict.ts` 渲染层翻译规范
+
+- 登录进入主框架后 `AppShell` 调用 `dictStore.ensureLoaded()` 一次拉取 `GET /api/meta/dicts`（全量启用字典）；管理端「数据字典管理」任意写操作成功后必须 `await dictStore.reload()`，翻译即刻生效，无需刷新浏览器。
+- 翻译只作用于**展示层**：表格单元格、图表标签、CSV 导出文本。筛选参数、图表点击联动、传给后端的参数**必须继续使用原始码值（rawCode）**，严禁把中文标签回传后端。
+- 空值统一展示 `--`，未命中字典优雅回退原始码值（`translateWithIndex` 纯函数保证）。
+- `components/MetricDataTable.vue` 保持零 Store 耦合：经可选 prop `formatDict?: DictTranslate` 由页面层传入 `dictStore.translateDict`；指标 `MetricDefDto.dictType` 命中时自动翻译单元格与 CSV 列。
+- 图表展示名翻译经 `labelFor` 参数注入（如 `buildPieOption(slices, selected, labelFor)`），点击联动须用“展示名 → rawCode”反查映射回查原始码值后再传参。
+- 管理端（指标/模板/字典）写操作成功后分别调用 `metricStore.invalidateAll()` / `metricStore.invalidateModule(moduleKey)` / `dictStore.reload()`，保证切回投研页即时生效。
+
 ## 4. 命名与契约约定
 
-- 路径：`/<groupKey>/<itemKey>`，首期为 `/portfolio/overview`、`/portfolio/holding`、`/portfolio/trade`。
+- 路径：`/<groupKey>/<itemKey>`，投资分析为 `/portfolio/overview`、`/portfolio/holding`、`/portfolio/trade`；系统管理为 `/admin/metrics`、`/admin/templates`、`/admin/dicts`（路由 meta 自动携带 `requiresAdmin: true`）。
 - `MainMenuGroup.order` 升序展示；最小 `order` 且 `children` 非空的组的首个子菜单即默认首页，新增主菜单不得挤占现有 `order`。
 - `item.key` 与 `features/<slice>/` 目录名保持一致（小写连字符）且**全局唯一**；当后续扩展多个主菜单出现同名功能时，必须带域前缀区分（如 `risk-overview`、`attribution-summary`）。
 - `ContextMode`：当前 `portfolio` 三个子菜单统一使用 `'portfolio-range'`（通用多选产品 + 时间段）；`'portfolio-date'`（组合 + 单日）仅作历史类型保留、新模块不推荐使用；`'none'`（整栏隐藏）；无需组合/日期的新模块统一选 `'none'`。
@@ -88,7 +107,7 @@ const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
 
 ### 5.2 新增主菜单
 
-1. 在 `MENU_REGISTRY` 追加 `MainMenuGroup`（`key` 唯一、`label`、`order` 大于现有组、`children` 非空）。
+1. 在 `MENU_REGISTRY` 追加 `MainMenuGroup`（`key` 唯一、`label`、`subTitle`、`order` 大于现有组、`requiresAdmin`（管理分组为 true）、`children` 非空）。
 2. 为每个子菜单重复 5.1 第 2～3 步；默认首页保持不变。
 3. 仅当新模块需要新的上下文控件时，才扩展 `ContextMode` 与 `ContextBar.vue`，并补充对应单测。
 
@@ -104,7 +123,7 @@ const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
 
 ## 6. 布局与视觉约定
 
-- 顶栏 48px：左侧 `风险绩效分析系统 | 主菜单组`（顶部模式，中间留白供后续扩展），右侧 `平台日选择器 | 侧栏/顶栏切换 | 当前用户 | 退出`；不显示面包屑。
+- 顶栏 48px：左侧 `风险绩效分析系统 | 主菜单组`（顶部模式，中间留白供后续扩展），右侧 `平台日 | 侧栏/顶栏切换 | 当前用户 | 退出`；不显示面包屑。平台日按角色显隐：`ADMIN` 渲染日期选择器（可修改平台日），普通 `USER` 仅渲染只读文本。
 - 左侧常驻导航 200px，正文与上下文栏、标签栏左对齐为 16px 间距；顶部模式悬浮主菜单向下展开下拉，点击子菜单后自动收起。
 - 上下文栏提供通用多选产品下拉（搜索、`collapse-tags`、上限 20）与带快捷区间（当日 / 近7日 / 近1月 / 近3月 / 今年以来）的时间段选择器。
 - 标签栏只显示已打开页面，支持右键「关闭其他 / 关闭左侧 / 关闭右侧」；切页不得重置 `stores/context.ts` 的 `selectedPortIds`、`dateRange` 与 `platformDate`。

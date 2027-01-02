@@ -4,6 +4,7 @@ import * as echarts from 'echarts';
 import type { ECharts } from 'echarts';
 import { formatMetricValue, type NumericInput } from '@/core/format';
 import { fetchHoldingSeries } from './api';
+import { useCategoryDict } from './categoryDict';
 import {
   buildHoldingSeriesOption,
   type HoldingSeriesChartType,
@@ -38,6 +39,7 @@ const chartType = ref<HoldingSeriesChartType>('area');
 const seriesData = ref<HoldingSeriesDto | null>(null);
 const loading = ref(false);
 const chartEl = ref<HTMLDivElement | null>(null);
+const { dictStore, displayCategory, chartLabelFor } = useCategoryDict(dimension);
 let chart: ECharts | null = null;
 let requestSeq = 0;
 
@@ -104,7 +106,10 @@ function renderChart(): void {
     chart.clear();
     return;
   }
-  chart.setOption(buildHoldingSeriesOption(data, valueMode.value, chartType.value), true);
+  chart.setOption(
+    buildHoldingSeriesOption(data, valueMode.value, chartType.value, chartLabelFor() ?? undefined),
+    true,
+  );
 }
 
 function handleResize(): void {
@@ -121,7 +126,7 @@ watch(
 );
 
 watch(
-  [seriesData, valueMode, chartType],
+  [seriesData, valueMode, chartType, () => dictStore.index],
   () => {
     void nextTick(renderChart);
   },
@@ -174,7 +179,9 @@ onUnmounted(() => {
         <span class="summary-total">期末日 {{ endDate }} · 总全价市值 {{ formatMv(endTotalMv) }}</span>
       </div>
       <el-table :data="endSummary" border stripe size="small" empty-text="暂无持仓时序数据" row-key="category">
-        <el-table-column label="分类" prop="category" min-width="160" />
+        <el-table-column label="分类" min-width="160">
+          <template #default="{ row }">{{ displayCategory(row.category) }}</template>
+        </el-table-column>
         <el-table-column label="期末全价市值" align="right" min-width="160">
           <template #default="{ row }">{{ formatMv(row.mv) }}</template>
         </el-table-column>

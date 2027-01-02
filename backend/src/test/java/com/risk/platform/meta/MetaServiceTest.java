@@ -4,18 +4,17 @@ import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
 import com.risk.common.RequestContext;
 import com.risk.common.UserPrincipal;
+import com.risk.platform.auth.AdminAccessPolicy;
 import com.risk.platform.auth.service.JwtTokenService;
 import com.risk.platform.auth.service.PortfolioAccessPolicy;
 import com.risk.platform.config.GlobalExceptionHandler;
 import com.risk.platform.config.JwtAuthFilter;
 import com.risk.platform.config.JwtProperties;
 import com.risk.platform.meta.controller.MetaController;
-import com.risk.platform.meta.dto.DictItemDto;
 import com.risk.platform.meta.dto.PortfolioItemDto;
 import com.risk.platform.meta.dto.SystemContextDto;
 import com.risk.platform.meta.mapper.ck.PortfolioMetaCkMapper;
 import com.risk.platform.meta.mapper.mysql.SysConfigMapper;
-import com.risk.platform.meta.mapper.mysql.SysDictMapper;
 import com.risk.platform.meta.service.MetaService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -50,18 +49,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MetaServiceTest {
 
     private SysConfigMapper sysConfigMapper;
-    private SysDictMapper sysDictMapper;
     private PortfolioMetaCkMapper portfolioMetaCkMapper;
     private PortfolioAccessPolicy portfolioAccessPolicy;
     private MetaService metaService;
+    private final AdminAccessPolicy adminAccessPolicy = new AdminAccessPolicy();
 
     @BeforeEach
     void setUp() {
         sysConfigMapper = mock(SysConfigMapper.class);
-        sysDictMapper = mock(SysDictMapper.class);
         portfolioMetaCkMapper = mock(PortfolioMetaCkMapper.class);
         portfolioAccessPolicy = mock(PortfolioAccessPolicy.class);
-        metaService = new MetaService(sysConfigMapper, sysDictMapper,
+        metaService = new MetaService(sysConfigMapper,
                 portfolioMetaCkMapper, portfolioAccessPolicy);
         when(sysConfigMapper.findConfigValue("platform_date")).thenReturn("2026-12-31");
         when(sysConfigMapper.findConfigValue("default_date_range_days")).thenReturn("90");
@@ -151,7 +149,7 @@ class MetaServiceTest {
         ObjectMapper objectMapper = new ObjectMapper()
                 .findAndRegisterModules()
                 .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MetaController(metaService))
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MetaController(metaService, adminAccessPolicy))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new org.springframework.http.converter.json
                         .MappingJackson2HttpMessageConverter(objectMapper))
@@ -170,6 +168,34 @@ class MetaServiceTest {
         metaService.listPortfolios(null);
         verify(portfolioMetaCkMapper, times(2)).findValidPortfolios(any(LocalDate.class));
         org.junit.jupiter.api.Assertions.assertNull(RequestContext.get());
+    }
+
+    @Test
+    void putPlatformDateWithUserRoleReturns403() throws Exception {
+        JwtProperties properties = new JwtProperties();
+        properties.setSecret("unit-test-jwt-secret-key-0123456789abcdef");
+        properties.setExpirationMinutes(120);
+        JwtTokenService jwtTokenService = new JwtTokenService(properties);
+        String token = jwtTokenService.generateToken(
+                new UserPrincipal(2L, "analyst", "分析用户", "USER", "CUSTOM"));
+        ObjectMapper objectMapper = new ObjectMapper()
+                .findAndRegisterModules()
+                .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MetaController(metaService, adminAccessPolicy))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setMessageConverters(new org.springframework.http.converter.json
+                        .MappingJackson2HttpMessageConverter(objectMapper))
+                .addFilters(new JwtAuthFilter(jwtTokenService, objectMapper))
+                .build();
+
+        mockMvc.perform(put("/api/meta/platform-date")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"platformDate\":\"2027-01-01\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.message").value("权限不足，仅管理员可操作"));
+        verify(sysConfigMapper, never()).updateConfigValue("platform_date", "2027-01-01");
     }
 
     @Test
@@ -238,30 +264,8 @@ class MetaServiceTest {
     }
 
     @Test
-    void listDictItemsCachesByType() {
-        DictItemDto high = dictItem("risk_level", "R1", "低风险", 1);
-        DictItemDto low = dictItem("risk_level", "R2", "中低风险", 2);
-        when(sysDictMapper.findEnabledByType("risk_level")).thenReturn(List.of(high, low));
-
-        List<DictItemDto> first = metaService.listDictItems("risk_level");
-        List<DictItemDto> second = metaService.listDictItems("risk_level");
-
-        assertEquals(2, first.size());
-        assertEquals("R1", first.get(0).getItemCode());
-        assertEquals(first, second);
-        verify(sysDictMapper, times(1)).findEnabledByType("risk_level");
-    }
-
-    @Test
-    void listDictItemsBlankTypeThrowsBadRequest() {
-        BizException ex = assertThrows(BizException.class, () -> metaService.listDictItems("  "));
-        assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
-        verify(sysDictMapper, never()).findEnabledByType("  ");
-    }
-
-    @Test
     void updatePlatformDateWithInvalidDateFormatReturns400() throws Exception {
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MetaController(metaService))
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MetaController(metaService, adminAccessPolicy))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 
@@ -282,15 +286,6 @@ class MetaServiceTest {
         item.setCcy("CNY");
         item.setVdate(LocalDate.of(2026, 1, 1));
         item.setMdate(LocalDate.of(2099, 12, 31));
-        return item;
-    }
-
-    private static DictItemDto dictItem(String type, String code, String label, int sortOrder) {
-        DictItemDto item = new DictItemDto();
-        item.setDictType(type);
-        item.setItemCode(code);
-        item.setItemLabel(label);
-        item.setSortOrder(sortOrder);
         return item;
     }
 }

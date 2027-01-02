@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { findMenuByPath, getMenuGroups } from '@/core/navigation';
+import { findMenuByPath, getVisibleMenuGroups } from '@/core/navigation';
+import { useAuthStore } from '@/stores/auth';
 
 defineProps<{ layout: 'left' | 'top' }>();
 
 const route = useRoute();
 const router = useRouter();
+const authStore = useAuthStore();
 
-const groups = computed(() => getMenuGroups());
+const groups = computed(() => getVisibleMenuGroups(authStore.isAdmin));
 const groupKeys = computed<string[]>(() => groups.value.map((group) => group.key));
 const activePath = computed(() => findMenuByPath(route.path)?.item.path ?? route.path);
 
@@ -38,6 +40,7 @@ function navigate(path: string): void {
       >
         <template #title>
           <span class="group-title">{{ group.label }}</span>
+          <span class="group-subtitle">{{ group.subTitle }}</span>
         </template>
         <el-menu-item
           v-for="item in group.children"
@@ -67,6 +70,7 @@ function navigate(path: string): void {
     >
       <template #title>
         <span class="group-title">{{ group.label }}</span>
+        <span class="group-subtitle">{{ group.subTitle }}</span>
       </template>
       <el-menu-item
         v-for="item in group.children"
@@ -82,6 +86,13 @@ function navigate(path: string): void {
 <style scoped>
 .group-title {
   font-weight: 600;
+}
+
+.group-subtitle {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-muted);
 }
 
 .nav-menu {

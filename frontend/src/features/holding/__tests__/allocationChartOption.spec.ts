@@ -50,4 +50,14 @@ describe('features/holding/allocationChartOption', () => {
     expect(series.data?.[0].itemStyle?.opacity).toBe(0.35);
     expect(firstSeries(buildTreemapOption([])).data).toEqual([]);
   });
+
+  it('labelFor 仅翻译展示名，不改写数据值（点击联动仍回查原始码值）', () => {
+    const labelFor = (category: string): string => (category === '债券' ? 'FVTPL' : category);
+    const option = buildPieOption(SLICES, '债券', labelFor);
+    const series = firstSeries(option);
+
+    expect(series.data?.map((item) => item.name)).toEqual(['FVTPL', '权益']);
+    expect(series.data?.map((item) => item.value)).toEqual([800, 200]);
+    expect(series.data?.[0].itemStyle?.borderColor).toBe('#1D4ED8');
+  });
 });
