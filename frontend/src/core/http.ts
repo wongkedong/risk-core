@@ -14,6 +14,11 @@ export function configureHttpAuth(config: HttpAuthConfig): void {
   authConfig = config;
 }
 
+/** 供 core/fileDownload.ts 读取当前 Bearer Token（不暴露原始存储读写）。 */
+export function getHttpAuthToken(): string | null | undefined {
+  return authConfig.getToken?.();
+}
+
 const client = axios.create({ baseURL: '/api', timeout: 20000 });
 
 function isResultEnvelope(value: unknown): value is Result<unknown> {

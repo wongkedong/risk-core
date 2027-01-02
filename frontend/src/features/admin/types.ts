@@ -89,3 +89,93 @@ export interface SaveAdminDictPayload {
   enabled?: number | null;
   remark?: string | null;
 }
+
+/** 管理端用户列表项（对齐后端 AdminUserDto，不含密码哈希）。 */
+export interface AdminUserDto {
+  id: number;
+  username: string;
+  realName: string | null;
+  roleCode: string;
+  dataScope: string;
+  enabled: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface AdminUserPageDto {
+  items: AdminUserDto[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+export interface AdminUserQueryParams {
+  keyword?: string;
+  roleCode?: string;
+  enabled?: number;
+  page: number;
+  size: number;
+}
+
+export interface CreateAdminUserPayload {
+  username: string;
+  password: string;
+  realName: string | null;
+  roleCode: string;
+  dataScope: string;
+  enabled: number;
+}
+
+export interface UpdateAdminUserPayload {
+  realName: string | null;
+  roleCode: string;
+  dataScope: string;
+  enabled: number;
+}
+
+export interface ResetUserPasswordPayload {
+  password: string;
+}
+
+/** 用户组合授权查询响应与保存入参（对齐后端 UserPortfolioAuthRequest）。 */
+export interface UserPortfolioAuthDto {
+  dataScope: string;
+  portIds: string[];
+}
+
+export interface PortfolioOptionDto {
+  portId: string;
+  portName: string | null;
+}
+
+/** 操作审计日志列表项（对齐后端 AuditLogDto）。 */
+export interface AdminAuditLogDto {
+  id: number;
+  username: string | null;
+  category: string;
+  action: string;
+  paramsSummary: string | null;
+  durationMs: number | null;
+  isSlow: boolean;
+  status: string;
+  errorSummary: string | null;
+  createdAt: string | null;
+}
+
+export interface AdminAuditLogPageDto {
+  items: AdminAuditLogDto[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+export interface AuditLogQueryParams {
+  startTime?: string;
+  endTime?: string;
+  username?: string;
+  category?: string;
+  onlySlow: boolean;
+  onlyFailed: boolean;
+  page: number;
+  size: number;
+}

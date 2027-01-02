@@ -11,10 +11,14 @@
         <result property="roleCode" column="role_code"/>
         <result property="dataScope" column="data_scope"/>
         <result property="status" column="status"/>
+        <result property="enabled" column="enabled"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
     </resultMap>
 
     <select id="findByUsername" resultMap="sysUserResultMap">
-        SELECT id, username, password_hash, real_name, role_code, data_scope, status
+        SELECT id, username, password_hash, real_name, role_code, data_scope,
+               status, enabled, created_at, updated_at
         FROM sys_user
         WHERE username = #{username}
         LIMIT 1

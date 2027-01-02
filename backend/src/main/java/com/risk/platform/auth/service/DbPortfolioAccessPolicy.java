@@ -18,13 +18,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * 基于 data_scope 与 sys_user_portfolio 的组合权限实现，授权组合列表带 60 秒本地缓存。
+ * 基于 data_scope（ALL/ASSIGNED，兼容历史 CUSTOM）与 sys_user_portfolio 的组合权限实现，
+ * 授权组合列表带 60 秒本地缓存，支持按用户即时失效。
  */
 @Service
 public class DbPortfolioAccessPolicy implements PortfolioAccessPolicy {
 
     private static final String DATA_SCOPE_ALL = "ALL";
-    private static final String DATA_SCOPE_CUSTOM = "CUSTOM";
 
     private final SysUserMapper sysUserMapper;
     private final Cache<Long, Set<String>> portfolioCache = Caffeine.newBuilder()
@@ -89,6 +89,15 @@ public class DbPortfolioAccessPolicy implements PortfolioAccessPolicy {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    @Override
+    public void evictUserCache(Long userId) {
+        if (userId == null) {
+            portfolioCache.invalidateAll();
+            return;
+        }
+        portfolioCache.invalidate(userId);
+    }
+
     public void evictCache() {
         portfolioCache.invalidateAll();
     }
@@ -102,7 +111,7 @@ public class DbPortfolioAccessPolicy implements PortfolioAccessPolicy {
     }
 
     private Set<String> readablePortIds(UserPrincipal user) {
-        if (!DATA_SCOPE_CUSTOM.equals(user.dataScope()) || user.id() == null) {
+        if (user.id() == null) {
             return Set.of();
         }
         return portfolioCache.get(user.id(), userId -> loadPortIds(userId));

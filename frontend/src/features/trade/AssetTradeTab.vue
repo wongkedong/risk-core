@@ -7,7 +7,7 @@ import type { SaveMetricTemplatePayload } from '@/core/metricGrouping';
 import { useMetricStore } from '@/stores/metric';
 import { useDictStore } from '@/stores/dict';
 import { fetchTradeRecords } from './api';
-import { exportTradeRecordsCsv } from './csvExport';
+import { downloadBlobFile } from '@/core/fileDownload';
 import type { TradeMetricRow } from './types';
 
 const MODULE_KEY = 'trade';
@@ -31,6 +31,7 @@ const total = ref(0);
 const page = ref(1);
 const size = ref(50);
 const loading = ref(false);
+const exporting = ref(false);
 const modalVisible = ref(false);
 const saving = ref(false);
 const tranSideFilter = ref('');
@@ -111,16 +112,22 @@ function handleSizeChange(nextSize: number): void {
   void loadRows();
 }
 
-function handleExportCsv(): void {
+async function handleExportCsv(): Promise<void> {
   const [startDate, endDate] = props.dateRange;
-  const range = `${startDate || 'start'}_${endDate || 'end'}`;
-  exportTradeRecordsCsv(
-    rows.value,
-    catalog.value,
-    metricCodes.value,
-    `trade_asset_records_${range}.csv`,
-    dictStore.translateDict,
-  );
+  if (exporting.value || props.portIds.length === 0 || !startDate || !endDate) return;
+  exporting.value = true;
+  try {
+    await downloadBlobFile('/api/analytics/trade/records/export', {
+      portIds: [...props.portIds], startDate, endDate,
+      templateId: activeTemplate.value?.id ?? undefined,
+      tranSides: tranSideFilter.value.trim() ? [tranSideFilter.value.trim()] : undefined,
+      secKeyword: secKeywordFilter.value.trim() || undefined,
+      counterParty: counterPartyFilter.value.trim() || undefined,
+      includeCancelled: includeCancelled.value,
+    }, `trade_asset_records_${startDate}_${endDate}.csv`);
+  } finally {
+    exporting.value = false;
+  }
 }
 
 async function runSaving(action: () => Promise<unknown>, closeModal = false): Promise<void> {
@@ -248,6 +255,7 @@ onMounted(async () => {
       :show-date-column="true"
       :show-sec-column="true"
       :loading="loading"
+      :export-loading="exporting"
       :format-dict="dictStore.translateDict"
       @update:page="handlePageChange"
       @update:size="handleSizeChange"

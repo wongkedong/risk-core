@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.platform.audit.mapper.mysql.SysAuditLogMapper">
+
+    <resultMap id="sysAuditLogResultMap" type="com.risk.platform.audit.entity.SysAuditLogEntity">
+        <id property="id" column="id"/>
+        <result property="username" column="username"/>
+        <result property="category" column="category"/>
+        <result property="action" column="action"/>
+        <result property="paramsSummary" column="params_summary"/>
+        <result property="durationMs" column="duration_ms"/>
+        <result property="isSlow" column="is_slow"/>
+        <result property="status" column="status"/>
+        <result property="errorSummary" column="error_summary"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <sql id="logColumns">
+        id, username, category, action, params_summary, duration_ms,
+        is_slow, status, error_summary, created_at
+    </sql>
+
+    <sql id="logFilter">
+        <where>
+            <if test="startTime != null">
+                AND created_at &gt;= #{startTime}
+            </if>
+            <if test="endTime != null">
+                AND created_at &lt;= #{endTime}
+            </if>
+            <if test="username != null and username != ''">
+                AND username LIKE CONCAT('%', #{username}, '%')
+            </if>
+            <if test="category != null and category != ''">
+                AND category = #{category}
+            </if>
+            <if test="onlySlow">
+                AND is_slow = 1
+            </if>
+            <if test="onlyFailed">
+                AND status = 'FAILED'
+            </if>
+        </where>
+    </sql>
+
+    <insert id="insert" parameterType="com.risk.platform.audit.entity.SysAuditLogEntity"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_audit_log
+          (username, category, action, params_summary, duration_ms, is_slow, status, error_summary)
+        VALUES
+          (#{username}, #{category}, #{action}, #{paramsSummary}, #{durationMs},
+           #{isSlow}, #{status}, #{errorSummary})
+    </insert>
+
+    <select id="countLogs" resultType="long">
+        SELECT COUNT(*)
+        FROM sys_audit_log
+        <include refid="logFilter"/>
+    </select>
+
+    <select id="selectLogs" resultMap="sysAuditLogResultMap">
+        SELECT <include refid="logColumns"/>
+        FROM sys_audit_log
+        <include refid="logFilter"/>
+        ORDER BY id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+</mapper>

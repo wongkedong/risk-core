@@ -54,7 +54,9 @@ core/navigation.ts (MENU_REGISTRY / getMenuGroups / getDefaultHomePath / findMen
 
 - `MENU_REGISTRY` 固定两个主菜单分组，顶层为业务域而非页面：
   - **投资分析**（`key: 'invest'`，`requiresAdmin: false`，`subTitle: '组合分析'`）：下挂产品总览 | 持仓分析 | 交易分析，`contextMode: 'portfolio-range'`。
-  - **系统管理**（`key: 'system'`，`requiresAdmin: true`，`subTitle: '基础配置'`）：下挂指标库管理 | 系统模板管理 | 数据字典管理，统一 `contextMode: 'none'` 自动隐藏顶部组合/日期筛选栏。
+  - **系统管理**（`key: 'system'`，`requiresAdmin: true`，`contextMode: 'none'`）：通过 `sections` 并列两个二级业务域（`children` 保持扁平全量用于路由与路径反查）：
+    - **基础配置**：指标库管理 | 系统模板管理 | 数据字典管理；
+    - **权限与审计**：用户与组合授权 | 操作审计日志。
 - 分组显隐一律走 `getVisibleMenuGroups(isAdmin)`（`NavDrawer` 已内置）：`requiresAdmin: true` 的分组对普通用户整体隐藏，严禁在组件内手写角色判断散落各处。
 - 路由守卫（`router/index.ts`）：`to.meta.requiresAdmin === true && !authStore.isAdmin` 时调用 `ElMessage.warning('权限不足，仅管理员可访问')` 并返回 `{ path: '/portfolio/overview' }` 平滑回退，**绝不跳转孤立 403 报错死页**。
 - HTTP 拦截器（`core/http.ts`）：响应 `403` / `FORBIDDEN` 统一弹出“权限不足”轻提示并保持当前页面不崩溃，与路由守卫共同构成无死页权限闭环。
@@ -71,7 +73,7 @@ core/navigation.ts (MENU_REGISTRY / getMenuGroups / getDefaultHomePath / findMen
 
 ## 4. 命名与契约约定
 
-- 路径：`/<groupKey>/<itemKey>`，投资分析为 `/portfolio/overview`、`/portfolio/holding`、`/portfolio/trade`；系统管理为 `/admin/metrics`、`/admin/templates`、`/admin/dicts`（路由 meta 自动携带 `requiresAdmin: true`）。
+- 路径：`/<groupKey>/<itemKey>`，投资分析为 `/portfolio/overview`、`/portfolio/holding`、`/portfolio/trade`；系统管理为 `/admin/metrics`、`/admin/templates`、`/admin/dicts`、`/admin/users`、`/admin/audit-logs`（路由 meta 自动携带 `requiresAdmin: true`）。
 - `MainMenuGroup.order` 升序展示；最小 `order` 且 `children` 非空的组的首个子菜单即默认首页，新增主菜单不得挤占现有 `order`。
 - `item.key` 与 `features/<slice>/` 目录名保持一致（小写连字符）且**全局唯一**；当后续扩展多个主菜单出现同名功能时，必须带域前缀区分（如 `risk-overview`、`attribution-summary`）。
 - `ContextMode`：当前 `portfolio` 三个子菜单统一使用 `'portfolio-range'`（通用多选产品 + 时间段）；`'portfolio-date'`（组合 + 单日）仅作历史类型保留、新模块不推荐使用；`'none'`（整栏隐藏）；无需组合/日期的新模块统一选 `'none'`。
@@ -118,7 +120,9 @@ const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
 - 切片内不得 import 其他 `features/<B>`，共享能力下沉到 `core/` 或 `stores/`。
 - 通用展示组件：跨模块表格统一复用 `components/MetricDataTable.vue`（纯展示，禁止 import `features/*`/`stores/*`/`axios`，分页与 CSV 导出通过 `update:page` / `update:size` / `exportCsv` 事件外抛）；趋势图统一复用 `components/MetricTrendPanel.vue`（单产品按 `formatType` 分组，多产品按 `groupTrendsByMetric` 一指标一图，各序列对齐统一 `dates` 日期轴）。
 - 指标模板范式（「组合分析」三子菜单通用）：「产品总览 / 持仓分析 / 交易分析」统一经 `stores/metric.ts` 按 `moduleKey` 分桶加载指标目录与模板（`ensureLoaded(moduleKey)` 幂等），并复用 `components/MetricTemplateBar.vue`（模板下拉 + 弹窗入口）与 `components/MetricTemplateModal.vue`（个人模板 CRUD / 另存 / 设默认，走势勾选框仅在指标 `trendCapable` 时出现）。粒度白名单：`overview -> {PORTFOLIO}`、`holding -> {HOLDING, ASSET}`、`trade -> {TRADE, ASSET}`；后粒度指标（如 `dwd_ast_info` 的证券属性）可在多模块间零重复授权复用。
-- 明细行映射约定：切片私有行 DTO 需适配 `MetricDataTable` 的通用 `MetricTableRow`（`portId / portName / bizDate / secId? / secName? / items`），日期列映射保持原始口径（如交易明细将 `tranDate` 映射为 `bizDate` 展示）；CSV 导出按当前模板列动态生成，统一带 UTF-8 BOM 与 RFC 4180 转义（参考 `features/holding/csvExport.ts` 与 `features/trade/csvExport.ts`）。
+- 明细行映射约定：切片私有行 DTO 需适配 `MetricDataTable` 的通用 `MetricTableRow`（`portId / portName / bizDate / secId? / secName? / items`），日期列映射保持原始口径（如交易明细将 `tranDate` 映射为 `bizDate` 展示）。
+- **全量导出规范（Phase 4B 起）**：严禁在前端拼接当前页 CSV 死代码；总览/持仓全量资产/交易资产明细的「全量导出」按钮统一调用 `core/fileDownload.ts` 的 `downloadBlobFile` 携带 Bearer Token 下载后端流式接口（`/api/analytics/overview/export`、`/api/analytics/holding/full-assets/export`、`/api/analytics/trade/records/export`）。导出中按钮通过 `MetricDataTable` 的 `exportLoading` 置 `loading` 防连点；`400`（超过 50,000 行上限）/`403`（权限不足）/`429`（并发限流统一提示“当前导出任务较多，请稍后再试”）必须读取 JSON 错误信息轻提示，严禁下载损坏文件。
+- **操作审计日志页**：`/admin/audit-logs` 仅只读分页查询（时间、操作人、动作分类、仅看慢查询 ≥3s、仅看失败），耗时 `durationMs` 达 3000ms 醒目标记、失败状态可悬浮查看 `errorSummary`；页面不得出现修改或删除入口，纯展示规范收口到 `features/admin/userAuthGuard.ts`。
 - 平台日由 `AppShell.vue` 顶栏右上角选择器调用 `context.updatePlatformDate` 持久化，变更后自动重置默认 `dateRange` 并重拉组合；页面不得自行修改平台日。
 
 ## 6. 布局与视觉约定

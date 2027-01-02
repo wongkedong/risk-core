@@ -1,14 +1,24 @@
 import { http } from '@/core/http';
 import type { MetricTemplateDto } from '@/core/metricGrouping';
 import type {
+  AdminAuditLogPageDto,
   AdminDictPageDto,
   AdminDictItemDto,
   AdminMetricDto,
+  AdminUserDto,
+  AdminUserPageDto,
+  AdminUserQueryParams,
+  AuditLogQueryParams,
   CkColumnInfoDto,
   CkTableInfoDto,
+  CreateAdminUserPayload,
+  PortfolioOptionDto,
+  ResetUserPasswordPayload,
   SaveAdminDictPayload,
   SaveAdminMetricPayload,
   SaveSystemTemplatePayload,
+  UpdateAdminUserPayload,
+  UserPortfolioAuthDto,
 } from './types';
 
 /** 指标库管理：CK 表白名单与物理列探查。 */
@@ -81,4 +91,77 @@ export function updateAdminDict(id: number, payload: SaveAdminDictPayload): Prom
 
 export function deleteAdminDict(id: number): Promise<void> {
   return http.delete<void>(`/admin/dicts/${id}`);
+}
+
+/** 用户与组合授权：用户分页查询与 CRUD。 */
+function toUserQuery(params: AdminUserQueryParams): Record<string, string | number> {
+  const query: Record<string, string | number> = { page: params.page, size: params.size };
+  if (params.keyword && params.keyword.trim()) {
+    query.keyword = params.keyword.trim();
+  }
+  if (params.roleCode) {
+    query.roleCode = params.roleCode;
+  }
+  if (typeof params.enabled === 'number') {
+    query.enabled = params.enabled;
+  }
+  return query;
+}
+
+export function fetchAdminUsers(params: AdminUserQueryParams): Promise<AdminUserPageDto> {
+  return http.get<AdminUserPageDto>('/admin/users', { params: toUserQuery(params) });
+}
+
+export function createAdminUser(payload: CreateAdminUserPayload): Promise<AdminUserDto> {
+  return http.post<AdminUserDto>('/admin/users', payload);
+}
+
+export function updateAdminUser(
+  id: number,
+  payload: UpdateAdminUserPayload,
+): Promise<AdminUserDto> {
+  return http.put<AdminUserDto>(`/admin/users/${id}`, payload);
+}
+
+export function resetAdminUserPassword(
+  id: number,
+  payload: ResetUserPasswordPayload,
+): Promise<void> {
+  return http.put<void>(`/admin/users/${id}/reset-password`, payload);
+}
+
+/** 用户组合授权：查询与覆盖保存授权组合。 */
+export function fetchUserPortfolios(id: number): Promise<UserPortfolioAuthDto> {
+  return http.get<UserPortfolioAuthDto>(`/admin/users/${id}/portfolios`);
+}
+
+export function saveUserPortfolios(
+  id: number,
+  payload: UserPortfolioAuthDto,
+): Promise<UserPortfolioAuthDto> {
+  return http.put<UserPortfolioAuthDto>(`/admin/users/${id}/portfolios`, payload);
+}
+
+/** 授权抽屉的可选组合主数据（当前登录管理员可见组合）。 */
+export function fetchPortfolioOptions(): Promise<PortfolioOptionDto[]> {
+  return http.get<PortfolioOptionDto[]>('/meta/portfolios');
+}
+
+/** 操作审计日志只读分页查询。 */
+function toAuditQuery(params: AuditLogQueryParams): Record<string, string | number | boolean> {
+  const query: Record<string, string | number | boolean> = {
+    page: params.page,
+    size: params.size,
+    onlySlow: params.onlySlow,
+    onlyFailed: params.onlyFailed,
+  };
+  if (params.startTime) query.startTime = params.startTime;
+  if (params.endTime) query.endTime = params.endTime;
+  if (params.username && params.username.trim()) query.username = params.username.trim();
+  if (params.category) query.category = params.category;
+  return query;
+}
+
+export function fetchAdminAuditLogs(params: AuditLogQueryParams): Promise<AdminAuditLogPageDto> {
+  return http.get<AdminAuditLogPageDto>('/admin/audit-logs', { params: toAuditQuery(params) });
 }

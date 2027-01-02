@@ -8,7 +8,7 @@ import type { PortfolioMetricTrendSeries, SaveMetricTemplatePayload } from '@/co
 import { useContextStore } from '@/stores/context';
 import { useMetricStore } from '@/stores/metric';
 import { fetchOverviewRecords, fetchOverviewTrends } from './api';
-import { exportOverviewCsv } from './csvExport';
+import { downloadBlobFile } from '@/core/fileDownload';
 import type { OverviewMetricRow } from './types';
 type OverviewView = 'table' | 'chart';
 const MODULE_KEY = 'overview';
@@ -27,6 +27,7 @@ const total = ref(0);
 const page = ref(1);
 const size = ref(50);
 const loading = ref(false);
+const exporting = ref(false);
 const dates = ref<string[]>([]);
 const series = ref<PortfolioMetricTrendSeries[]>([]);
 const trendLoading = ref(false);
@@ -132,12 +133,20 @@ function handleSizeChange(nextSize: number): void {
   void loadRecords();
 }
 
-function handleExportCsv(): void {
-  const tpl = activeTemplate.value;
-  if (!tpl) return;
-  const [startDate, endDate] = context.dateRange;
-  exportOverviewCsv(rows.value, catalog.value, tpl.metricCodes, showDateColumn.value,
-    `overview_${startDate}_${endDate}.csv`);
+async function handleExportCsv(): Promise<void> {
+  const query = currentQuery();
+  if (!query || exporting.value) return;
+  exporting.value = true;
+  try {
+    await downloadBlobFile('/api/analytics/overview/export', {
+      portIds: query.portIds,
+      startDate: query.startDate,
+      endDate: query.endDate,
+      templateId: query.tplId,
+    }, `overview_${query.startDate}_${query.endDate}.csv`);
+  } finally {
+    exporting.value = false;
+  }
 }
 
 async function runSaving(action: () => Promise<unknown>, closeModal = false): Promise<void> {
@@ -241,6 +250,7 @@ onMounted(async () => {
       :size="size"
       :show-date-column="showDateColumn"
       :loading="loading"
+      :export-loading="exporting"
       @update:page="handlePageChange"
       @update:size="handleSizeChange"
       @export-csv="handleExportCsv"

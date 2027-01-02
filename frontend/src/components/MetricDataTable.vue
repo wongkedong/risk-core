@@ -30,12 +30,15 @@ const props = withDefaults(defineProps<{
   showDateColumn?: boolean;
   showSecColumn?: boolean;
   loading?: boolean;
+  /** 全量导出请求进行中：按钮 loading 防连点。 */
+  exportLoading?: boolean;
   /** 可选字典翻译函数（由页面层传入 dictStore.translateDict，保持零 Store 耦合）。 */
   formatDict?: DictTranslate;
 }>(), {
   showDateColumn: true,
   showSecColumn: false,
   loading: false,
+  exportLoading: false,
   formatDict: undefined,
 });
 
@@ -101,10 +104,11 @@ function handleSizeChange(nextSize: number): void {
       <el-button
         size="small"
         :icon="Download"
-        :disabled="rows.length === 0"
+        :loading="exportLoading"
+        :disabled="rows.length === 0 || exportLoading"
         @click="emit('exportCsv')"
       >
-        导出 CSV
+        全量导出
       </el-button>
     </div>
 

@@ -7,7 +7,7 @@ import type { SaveMetricTemplatePayload } from '@/core/metricGrouping';
 import { useMetricStore } from '@/stores/metric';
 import { useDictStore } from '@/stores/dict';
 import { fetchFullAssets } from './api';
-import { exportFullAssetCsv } from './csvExport';
+import { downloadBlobFile } from '@/core/fileDownload';
 import type { FullAssetMetricRow, PenetrationMode } from './types';
 
 const MODULE_KEY = 'holding';
@@ -31,6 +31,7 @@ const total = ref(0);
 const page = ref(1);
 const size = ref(50);
 const loading = ref(false);
+const exporting = ref(false);
 const modalVisible = ref(false);
 const saving = ref(false);
 let requestSeq = 0;
@@ -94,16 +95,21 @@ function handleSizeChange(nextSize: number): void {
   void loadRows();
 }
 
-function handleExportCsv(): void {
-  const [startDate, endDate] = props.dateRange;
-  const range = `${startDate || 'start'}_${endDate || 'end'}`;
-  exportFullAssetCsv(
-    rows.value,
-    catalog.value,
-    metricCodes.value,
-    `holding_full_assets_${range}.csv`,
-    dictStore.translateDict,
-  );
+async function handleExportCsv(): Promise<void> {
+  const query = currentQuery();
+  if (!query || exporting.value) return;
+  exporting.value = true;
+  try {
+    await downloadBlobFile('/api/analytics/holding/full-assets/export', {
+      portIds: query.portIds,
+      startDate: query.startDate,
+      endDate: query.endDate,
+      penetrationMode: props.penetrationMode,
+      templateId: query.templateId,
+    }, `holding_full_assets_${query.startDate}_${query.endDate}.csv`);
+  } finally {
+    exporting.value = false;
+  }
 }
 
 async function runSaving(action: () => Promise<unknown>, closeModal = false): Promise<void> {
@@ -180,6 +186,7 @@ onMounted(async () => {
       :show-date-column="true"
       :show-sec-column="true"
       :loading="loading"
+      :export-loading="exporting"
       :format-dict="dictStore.translateDict"
       @update:page="handlePageChange"
       @update:size="handleSizeChange"

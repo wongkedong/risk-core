@@ -7,6 +7,12 @@ export interface SubMenuItem {
   contextMode: ContextMode;
 }
 
+export interface MainMenuSection {
+  key: string;
+  label: string;
+  children: SubMenuItem[];
+}
+
 export interface MainMenuGroup {
   key: string;
   label: string;
@@ -16,12 +22,50 @@ export interface MainMenuGroup {
   /** 置true的分组仅管理员可见（「系统管理」），路由 meta.requiresAdmin 同步生效。 */
   requiresAdmin: boolean;
   children: SubMenuItem[];
+  /** 可选二级分组：同一主分组下并列展示多个业务域（如基础配置 / 权限与审计）。 */
+  sections?: MainMenuSection[];
 }
 
 export interface MenuLookupResult {
   group: MainMenuGroup;
   item: SubMenuItem;
 }
+
+const systemBasicItems: SubMenuItem[] = [
+  {
+    key: 'admin-metrics',
+    label: '指标库管理',
+    path: '/admin/metrics',
+    contextMode: 'none',
+  },
+  {
+    key: 'admin-templates',
+    label: '系统模板管理',
+    path: '/admin/templates',
+    contextMode: 'none',
+  },
+  {
+    key: 'admin-dicts',
+    label: '数据字典管理',
+    path: '/admin/dicts',
+    contextMode: 'none',
+  },
+];
+
+const systemAuditItems: SubMenuItem[] = [
+  {
+    key: 'admin-users',
+    label: '用户与组合授权',
+    path: '/admin/users',
+    contextMode: 'none',
+  },
+  {
+    key: 'admin-audit-logs',
+    label: '操作审计日志',
+    path: '/admin/audit-logs',
+    contextMode: 'none',
+  },
+];
 
 export const MENU_REGISTRY: readonly MainMenuGroup[] = [
   {
@@ -57,25 +101,10 @@ export const MENU_REGISTRY: readonly MainMenuGroup[] = [
     subTitle: '基础配置',
     order: 2,
     requiresAdmin: true,
-    children: [
-      {
-        key: 'admin-metrics',
-        label: '指标库管理',
-        path: '/admin/metrics',
-        contextMode: 'none',
-      },
-      {
-        key: 'admin-templates',
-        label: '系统模板管理',
-        path: '/admin/templates',
-        contextMode: 'none',
-      },
-      {
-        key: 'admin-dicts',
-        label: '数据字典管理',
-        path: '/admin/dicts',
-        contextMode: 'none',
-      },
+    children: [...systemBasicItems, ...systemAuditItems],
+    sections: [
+      { key: 'basic', label: '基础配置', children: systemBasicItems },
+      { key: 'security-audit', label: '权限与审计', children: systemAuditItems },
     ],
   },
 ];

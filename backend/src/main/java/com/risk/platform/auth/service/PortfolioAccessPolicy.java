@@ -18,4 +18,7 @@ public interface PortfolioAccessPolicy {
     void assertCanAccessAll(List<String> portIds);
 
     Set<String> filterReadable(Collection<String> portIds);
+
+    /** 授权或用户状态变更后立即失效指定用户的组合权限缓存。 */
+    void evictUserCache(Long userId);
 }

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.platform.auth.mapper.mysql.UserAdminMapper">
+
+    <resultMap id="sysUserResultMap" type="com.risk.platform.auth.entity.SysUser">
+        <id property="id" column="id"/>
+        <result property="username" column="username"/>
+        <result property="passwordHash" column="password_hash"/>
+        <result property="realName" column="real_name"/>
+        <result property="roleCode" column="role_code"/>
+        <result property="dataScope" column="data_scope"/>
+        <result property="status" column="status"/>
+        <result property="enabled" column="enabled"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <sql id="userColumns">
+        id, username, password_hash, real_name, role_code, data_scope,
+        status, enabled, created_at, updated_at
+    </sql>
+
+    <sql id="pageFilter">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (username LIKE CONCAT('%', #{keyword}, '%')
+                     OR real_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="roleCode != null and roleCode != ''">
+                AND role_code = #{roleCode}
+            </if>
+            <if test="enabled != null">
+                AND enabled = #{enabled}
+            </if>
+        </where>
+    </sql>
+
+    <select id="countUsers" resultType="long">
+        SELECT COUNT(*)
+        FROM sys_user
+        <include refid="pageFilter"/>
+    </select>
+
+    <select id="selectUsers" resultMap="sysUserResultMap">
+        SELECT <include refid="userColumns"/>
+        FROM sys_user
+        <include refid="pageFilter"/>
+        ORDER BY id ASC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="findById" resultMap="sysUserResultMap">
+        SELECT <include refid="userColumns"/>
+        FROM sys_user
+        WHERE id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="findByUsername" resultMap="sysUserResultMap">
+        SELECT <include refid="userColumns"/>
+        FROM sys_user
+        WHERE username = #{username}
+        LIMIT 1
+    </select>
+
+    <insert id="insertUser" parameterType="com.risk.platform.auth.entity.SysUser"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_user
+          (username, password_hash, real_name, role_code, data_scope, status, enabled)
+        VALUES
+          (#{username}, #{passwordHash}, #{realName}, #{roleCode}, #{dataScope}, #{status}, #{enabled})
+    </insert>
+
+    <update id="updateUser" parameterType="com.risk.platform.auth.entity.SysUser">
+        UPDATE sys_user
+        SET real_name = #{realName},
+            role_code = #{roleCode},
+            data_scope = #{dataScope},
+            status = #{status},
+            enabled = #{enabled},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="updatePassword">
+        UPDATE sys_user
+        SET password_hash = #{passwordHash},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateDataScope">
+        UPDATE sys_user
+        SET data_scope = #{dataScope},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <select id="countEnabledAdmins" resultType="long">
+        SELECT COUNT(*)
+        FROM sys_user
+        WHERE role_code = 'ADMIN'
+          AND enabled = 1
+    </select>
+
+    <select id="findPortIdsByUserId" resultType="java.lang.String">
+        SELECT port_id
+        FROM sys_user_portfolio
+        WHERE user_id = #{userId}
+        ORDER BY port_id ASC
+    </select>
+
+    <delete id="deleteUserPortfolios">
+        DELETE FROM sys_user_portfolio
+        WHERE user_id = #{userId}
+    </delete>
+
+    <insert id="insertUserPortfolio">
+        INSERT INTO sys_user_portfolio (user_id, port_id)
+        VALUES (#{userId}, #{portId})
+    </insert>
+</mapper>

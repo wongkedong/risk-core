@@ -35,11 +35,29 @@ describe('core/navigation 声明式导航注册表', () => {
     expect(system.subTitle).toBe('基础配置');
     expect(system.requiresAdmin).toBe(true);
     expect(system.children.map((item) => item.label)).toEqual([
-      '指标库管理', '系统模板管理', '数据字典管理',
+      '指标库管理', '系统模板管理', '数据字典管理', '用户与组合授权', '操作审计日志',
     ]);
     expect(system.children.map((item) => item.contextMode)).toEqual([
-      'none', 'none', 'none',
+      'none', 'none', 'none', 'none', 'none',
     ]);
+    expect(system.sections?.map((section) => section.label)).toEqual([
+      '基础配置', '权限与审计',
+    ]);
+    expect(system.sections?.map((section) => section.children.map((item) => item.label))).toEqual([
+      ['指标库管理', '系统模板管理', '数据字典管理'],
+      ['用户与组合授权', '操作审计日志'],
+    ]);
+  });
+
+  it('权限与审计路由可反查并受管理员分组守卫', () => {
+    const userMenu = findMenuByPath('/admin/users');
+    const auditMenu = findMenuByPath('/admin/audit-logs');
+    expect(userMenu?.item.label).toBe('用户与组合授权');
+    expect(auditMenu?.item.label).toBe('操作审计日志');
+    expect(userMenu?.group.requiresAdmin).toBe(true);
+    expect(auditMenu?.group.requiresAdmin).toBe(true);
+    expect(getVisibleMenuGroups(false).flatMap((group) => group.children)
+      .map((item) => item.path)).not.toContain('/admin/users');
   });
 
   it('getVisibleMenuGroups 对普通用户隐藏「系统管理」，管理员全量可见', () => {

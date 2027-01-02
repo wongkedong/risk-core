@@ -1,5 +1,6 @@
 package com.risk.platform.config;
 
+import com.risk.platform.ck.CkSlowQueryInterceptor;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -65,6 +66,7 @@ public class ClickHouseDataSourceConfig {
         org.apache.ibatis.session.Configuration configuration = new org.apache.ibatis.session.Configuration();
         configuration.setMapUnderscoreToCamelCase(true);
         factoryBean.setConfiguration(configuration);
+        factoryBean.setPlugins(new CkSlowQueryInterceptor());
         return factoryBean.getObject();
     }
 

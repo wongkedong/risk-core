@@ -1,6 +1,8 @@
 package com.risk.platform.auth.controller;
 
 import com.risk.common.Result;
+import com.risk.platform.audit.AuditCategory;
+import com.risk.platform.audit.AuditLog;
 import com.risk.common.UserPrincipal;
 import com.risk.platform.auth.dto.LoginRequest;
 import com.risk.platform.auth.dto.LoginResponse;
@@ -25,6 +27,7 @@ public class AuthController {
         this.authService = authService;
     }
 
+    @AuditLog(category = AuditCategory.AUTH, action = "登录")
     @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return Result.ok(authService.login(request));

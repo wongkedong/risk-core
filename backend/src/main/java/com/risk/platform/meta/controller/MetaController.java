@@ -1,6 +1,8 @@
 package com.risk.platform.meta.controller;
 
 import com.risk.common.Result;
+import com.risk.platform.audit.AuditCategory;
+import com.risk.platform.audit.AuditLog;
 import com.risk.platform.auth.AdminAccessPolicy;
 import com.risk.platform.meta.dto.PortfolioItemDto;
 import com.risk.platform.meta.dto.SystemContextDto;
@@ -36,6 +38,7 @@ public class MetaController {
         return Result.ok(metaService.getSystemContext());
     }
 
+    @AuditLog(category = AuditCategory.ADMIN_WRITE, action = "修改平台日")
     @PutMapping("/platform-date")
     public Result<SystemContextDto> updatePlatformDate(@Valid @RequestBody UpdatePlatformDateRequest request) {
         adminAccessPolicy.assertAdmin();

@@ -36,7 +36,7 @@ public class AuthService {
                 || !passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             throw new BizException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
-        if (user.getStatus() == null || user.getStatus() != USER_ENABLED) {
+        if (!isEnabled(user)) {
             throw new BizException(ErrorCode.FORBIDDEN, "账号已停用");
         }
         UserPrincipal principal = new UserPrincipal(
@@ -56,5 +56,12 @@ public class AuthService {
             throw new BizException(ErrorCode.UNAUTHORIZED, "未登录");
         }
         return principal;
+    }
+
+    private boolean isEnabled(SysUser user) {
+        if (user.getEnabled() != null) {
+            return user.getEnabled() == USER_ENABLED;
+        }
+        return user.getStatus() != null && user.getStatus() == USER_ENABLED;
     }
 }

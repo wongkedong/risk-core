@@ -2,6 +2,7 @@ package com.risk.platform.metric.projector;
 
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
+import com.risk.platform.ck.CkSlowQueryLogger;
 import com.risk.platform.metric.dto.CkColumnInfoDto;
 import com.risk.platform.metric.dto.MetricDefDto;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,7 +51,8 @@ public class CkMetricProjector {
                 .addValue("portIds", portIds)
                 .addValue("startDate", startDate)
                 .addValue("endDate", endDate);
-        Long count = ckJdbcTemplate.queryForObject(sql, params, Long.class);
+        Long count = CkSlowQueryLogger.timed("CkMetricProjector.countAnchor",
+                () -> ckJdbcTemplate.queryForObject(sql, params, Long.class));
         return count == null ? 0L : count;
     }
 
@@ -71,9 +73,10 @@ public class CkMetricProjector {
                 .addValue("endDate", endDate)
                 .addValue("size", size)
                 .addValue("offset", (long) (page - 1) * size);
-        return ckJdbcTemplate.query(sql, params,
-                (rs, rowNum) -> new ProjectedKey(rs.getString("PORT_ID"),
-                        CkHoldingProjectorHelper.readDate(rs, "VALID_DATE")));
+        return CkSlowQueryLogger.timed("CkMetricProjector.selectAnchorKeysPage",
+                () -> ckJdbcTemplate.query(sql, params,
+                        (rs, rowNum) -> new ProjectedKey(rs.getString("PORT_ID"),
+                                CkHoldingProjectorHelper.readDate(rs, "VALID_DATE"))));
     }
 
     /** 按当前页命中的 portIds 与日期边界批量点查，仅 SELECT 键列与勾选物理列。 */
@@ -118,7 +121,8 @@ public class CkMetricProjector {
                 .addValue("penTypes", penTypes)
                 .addValue("startDate", startDate)
                 .addValue("endDate", endDate);
-        Long count = ckJdbcTemplate.queryForObject(sql, params, Long.class);
+        Long count = CkSlowQueryLogger.timed("CkMetricProjector.countHoldingRows",
+                () -> ckJdbcTemplate.queryForObject(sql, params, Long.class));
         return count == null ? 0L : count;
     }
 
@@ -146,7 +150,8 @@ public class CkMetricProjector {
                 .addValue("offset", (long) (page - 1) * size);
         RowMapper<HoldingProjectedRow> rowMapper =
                 (rs, rowNum) -> CkHoldingProjectorHelper.mapHoldingRow(rs, defs);
-        return ckJdbcTemplate.query(sql, params, rowMapper);
+        return CkSlowQueryLogger.timed("CkMetricProjector.projectHoldingPage",
+                () -> ckJdbcTemplate.query(sql, params, rowMapper));
     }
 
     /** 证券拉链维表批量投影：按日期区间与 _sign = 1 取候选拉链行，由上层按日精确匹配。 */
@@ -168,7 +173,8 @@ public class CkMetricProjector {
                 .addValue("maxDate", maxDate);
         RowMapper<AssetZipperRow> rowMapper =
                 (rs, rowNum) -> CkHoldingProjectorHelper.mapAssetZipperRow(rs, metricDefs);
-        return ckJdbcTemplate.query(sql, params, rowMapper);
+        return CkSlowQueryLogger.timed("CkMetricProjector.projectAssetZipper",
+                () -> ckJdbcTemplate.query(sql, params, rowMapper));
     }
 
     /** 交易事实表总数统计：强制前置过滤 + 可选撤销开关，恒定 TRAN_SIDE LIKE 'T%'。 */
@@ -176,7 +182,8 @@ public class CkMetricProjector {
         CkTradeProjectorHelper.validateQuery(query);
         String sql = CkTradeProjectorHelper.buildTradeCountSql(
                 RegisteredCkTable.DWD_TRN_TRADE.tableName(), query);
-        Long count = ckJdbcTemplate.queryForObject(sql, CkTradeProjectorHelper.buildParams(query), Long.class);
+        Long count = CkSlowQueryLogger.timed("CkMetricProjector.countTradeRows",
+                () -> ckJdbcTemplate.queryForObject(sql, CkTradeProjectorHelper.buildParams(query), Long.class));
         return count == null ? 0L : count;
     }
 
@@ -198,7 +205,8 @@ public class CkMetricProjector {
                 .addValue("offset", (long) (page - 1) * size);
         RowMapper<TradeProjectedRow> rowMapper =
                 (rs, rowNum) -> CkTradeProjectorHelper.mapTradeRow(rs, defs);
-        return ckJdbcTemplate.query(sql, params, rowMapper);
+        return CkSlowQueryLogger.timed("CkMetricProjector.projectTradePage",
+                () -> ckJdbcTemplate.query(sql, params, rowMapper));
     }
 
     /** 管理端只读探查：查询 CK system.columns 返回物理列名、类型与注释（列顺序升序）。 */
@@ -211,8 +219,9 @@ public class CkMetricProjector {
                 + " ORDER BY position ASC";
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("tableName", table.tableName());
-        return ckJdbcTemplate.query(sql, params, (rs, rowNum) -> new CkColumnInfoDto(
-                rs.getString("name"), rs.getString("type"), rs.getString("comment"), false));
+        return CkSlowQueryLogger.timed("CkMetricProjector.listTableColumns",
+                () -> ckJdbcTemplate.query(sql, params, (rs, rowNum) -> new CkColumnInfoDto(
+                        rs.getString("name"), rs.getString("type"), rs.getString("comment"), false)));
     }
 
     /** 证券关键字预查：模糊匹配 dwd_ast_info 证券代码/简称并返回候选 SEC_ID，严禁 CK JOIN。 */
@@ -229,7 +238,8 @@ public class CkMetricProjector {
                 .addValue("keyword", keyword.trim())
                 .addValue("minDate", minDate)
                 .addValue("maxDate", maxDate);
-        return ckJdbcTemplate.queryForList(sql, params, String.class);
+        return CkSlowQueryLogger.timed("CkMetricProjector.findSecIdsByKeyword",
+                () -> ckJdbcTemplate.queryForList(sql, params, String.class));
     }
 
     private List<ProjectedRow> project(RegisteredCkTable table, List<MetricDefDto> metricDefs,
@@ -248,7 +258,8 @@ public class CkMetricProjector {
                 rs.getString("PORT_ID"),
                 CkHoldingProjectorHelper.readDate(rs, "VALID_DATE"),
                 CkHoldingProjectorHelper.mapItems(rs, metricDefs));
-        return ckJdbcTemplate.query(sql, params, rowMapper);
+        return CkSlowQueryLogger.timed("CkMetricProjector.project",
+                () -> ckJdbcTemplate.query(sql, params, rowMapper));
     }
 
     private RegisteredCkTable requireDailyTable(RegisteredCkTable table) {
@@ -258,17 +269,9 @@ public class CkMetricProjector {
         return table;
     }
 
-    private void validatePortIds(Collection<String> portIds) {
-        validateKeys(portIds, "portIds");
-    }
-
-    private void validatePenTypes(Collection<String> penTypes) {
-        validateKeys(penTypes, "penTypes");
-    }
-
-    private void validateSecIds(Collection<String> secIds) {
-        validateKeys(secIds, "secIds");
-    }
+    private void validatePortIds(Collection<String> portIds) { validateKeys(portIds, "portIds"); }
+    private void validatePenTypes(Collection<String> penTypes) { validateKeys(penTypes, "penTypes"); }
+    private void validateSecIds(Collection<String> secIds) { validateKeys(secIds, "secIds"); }
 
     private void validateKeys(Collection<String> keys, String name) {
         if (keys == null || keys.isEmpty()) {

@@ -1,6 +1,8 @@
 package com.risk.platform.metric.controller;
 
 import com.risk.common.Result;
+import com.risk.platform.audit.AuditCategory;
+import com.risk.platform.audit.AuditLog;
 import com.risk.platform.auth.AdminAccessPolicy;
 import com.risk.platform.metric.dto.AdminMetricDto;
 import com.risk.platform.metric.dto.CkColumnInfoDto;
@@ -58,12 +60,14 @@ public class MetricAdminController {
         return Result.ok(metricAdminService.listAdminMetrics());
     }
 
+    @AuditLog(category = AuditCategory.ADMIN_WRITE, action = "新增指标")
     @PostMapping("/api/admin/metrics")
     public Result<AdminMetricDto> createMetric(@Valid @RequestBody SaveAdminMetricRequest request) {
         adminAccessPolicy.assertAdmin();
         return Result.ok(metricAdminService.createMetric(request));
     }
 
+    @AuditLog(category = AuditCategory.ADMIN_WRITE, action = "修改指标")
     @PutMapping("/api/admin/metrics/{metricCode}")
     public Result<AdminMetricDto> updateMetric(@PathVariable("metricCode") String metricCode,
                                                @Valid @RequestBody SaveAdminMetricRequest request) {
@@ -71,6 +75,7 @@ public class MetricAdminController {
         return Result.ok(metricAdminService.updateMetric(metricCode, request));
     }
 
+    @AuditLog(category = AuditCategory.ADMIN_WRITE, action = "删除指标")
     @DeleteMapping("/api/admin/metrics/{metricCode}")
     public Result<Void> deleteMetric(@PathVariable("metricCode") String metricCode) {
         adminAccessPolicy.assertAdmin();
@@ -85,6 +90,7 @@ public class MetricAdminController {
         return Result.ok(systemTemplateAdminService.listSystemTemplates(moduleKey));
     }
 
+    @AuditLog(category = AuditCategory.ADMIN_WRITE, action = "新增系统模板")
     @PostMapping("/api/admin/system-templates")
     public Result<MetricTemplateDto> createSystemTemplate(
             @Valid @RequestBody SaveSystemTemplateRequest request) {
@@ -92,6 +98,7 @@ public class MetricAdminController {
         return Result.ok(systemTemplateAdminService.createSystemTemplate(request));
     }
 
+    @AuditLog(category = AuditCategory.ADMIN_WRITE, action = "修改系统模板")
     @PutMapping("/api/admin/system-templates/{id}")
     public Result<MetricTemplateDto> updateSystemTemplate(@PathVariable("id") Long id,
                                                           @Valid @RequestBody SaveSystemTemplateRequest request) {
@@ -99,6 +106,7 @@ public class MetricAdminController {
         return Result.ok(systemTemplateAdminService.updateSystemTemplate(id, request));
     }
 
+    @AuditLog(category = AuditCategory.ADMIN_WRITE, action = "删除系统模板")
     @DeleteMapping("/api/admin/system-templates/{id}")
     public Result<Void> deleteSystemTemplate(@PathVariable("id") Long id) {
         adminAccessPolicy.assertAdmin();

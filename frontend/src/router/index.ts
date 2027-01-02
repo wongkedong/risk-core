@@ -14,6 +14,8 @@ const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
   'admin-metrics': () => import('@/features/admin/AdminMetricPage.vue'),
   'admin-templates': () => import('@/features/admin/AdminTemplatePage.vue'),
   'admin-dicts': () => import('@/features/admin/AdminDictPage.vue'),
+  'admin-users': () => import('@/features/admin/AdminUserPage.vue'),
+  'admin-audit-logs': () => import('@/features/admin/AdminAuditLogPage.vue'),
 };
 
 const menuRoutes: RouteRecordRaw[] = getMenuGroups().flatMap((group) =>
