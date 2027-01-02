@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Close } from '@element-plus/icons-vue';
-import { findMenuByPath, type SubMenuItem } from '@/core/navigation';
+import type { SubMenuItem } from '@/core/navigation';
+import { useNavigationStore } from '@/stores/navigation';
 
 interface ContextMenuState {
   visible: boolean;
@@ -12,23 +13,28 @@ interface ContextMenuState {
 
 const route = useRoute();
 const router = useRouter();
+const navigationStore = useNavigationStore();
 const openedPaths = ref<string[]>([]);
 const contextMenu = ref<ContextMenuState>({ visible: false, x: 0, y: 0 });
 
 function syncOpened(path: string): void {
-  if (!findMenuByPath(path) || openedPaths.value.includes(path)) {
+  if (!navigationStore.findMenu(path) || openedPaths.value.includes(path)) {
     return;
   }
   openedPaths.value = [...openedPaths.value, path];
 }
 
-watch(() => route.path, (path) => syncOpened(path), { immediate: true });
+watch(
+  [() => route.path, () => navigationStore.menuGroups],
+  ([path]) => syncOpened(path),
+  { immediate: true },
+);
 
-const activePath = computed(() => findMenuByPath(route.path)?.item.path ?? route.path);
+const activePath = computed(() => navigationStore.findMenu(route.path)?.item.path ?? route.path);
 const activeIndex = computed(() => openedPaths.value.indexOf(activePath.value));
 const tabs = computed<SubMenuItem[]>(() =>
   openedPaths.value
-    .map((path) => findMenuByPath(path)?.item)
+    .map((path) => navigationStore.findMenu(path)?.item)
     .filter((item): item is SubMenuItem => item !== undefined),
 );
 

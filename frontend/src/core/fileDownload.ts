@@ -1,5 +1,5 @@
-import { ElMessage } from 'element-plus';
 import { getHttpAuthToken } from './http';
+import { notifyWarning } from './notify';
 
 export type DownloadParamValue =
   | string
@@ -106,6 +106,32 @@ function triggerBrowserDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(objectUrl);
 }
 
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  const token = getHttpAuthToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+async function handleDownloadResponse(
+  response: Response,
+  blob: Blob,
+  fallbackFileName: string,
+): Promise<void> {
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  const isJson = contentType.includes('application/json');
+  if (!response.ok || isJson) {
+    const serverMessage = await readErrorMessage(blob);
+    notifyWarning(resolveDownloadErrorMessage(response.status, serverMessage));
+    return;
+  }
+  const filename = parseContentDispositionFilename(response.headers.get('content-disposition'))
+    ?? fallbackFileName;
+  triggerBrowserDownload(blob, filename);
+}
+
 /**
  * 受控全量导出下载：携带鉴权 Header，非 2xx 或 JSON 响应先读 message 轻提示，绝不下载错误文件。
  */
@@ -114,28 +140,36 @@ export async function downloadBlobFile(
   params: DownloadParams = {},
   fallbackFileName = 'export.csv',
 ): Promise<void> {
-  const headers: Record<string, string> = {};
-  const token = getHttpAuthToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
   let response: Response;
   let blob: Blob;
   try {
-    response = await fetch(buildUrl(url, params), { method: 'GET', headers });
+    response = await fetch(buildUrl(url, params), { method: 'GET', headers: authHeaders() });
     blob = await response.blob();
   } catch {
-    ElMessage.warning('导出下载失败，请稍后重试');
+    notifyWarning('导出下载失败，请稍后重试');
     return;
   }
-  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
-  const isJson = contentType.includes('application/json');
-  if (!response.ok || isJson) {
-    const serverMessage = await readErrorMessage(blob);
-    ElMessage.warning(resolveDownloadErrorMessage(response.status, serverMessage));
+  await handleDownloadResponse(response, blob, fallbackFileName);
+}
+
+/** POST JSON 触发的流式导出下载（台账报表导出接口，错误处理与 GET 导出完全一致）。 */
+export async function downloadBlobPostFile(
+  url: string,
+  body: unknown,
+  fallbackFileName = 'export.csv',
+): Promise<void> {
+  let response: Response;
+  let blob: Blob;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body ?? {}),
+    });
+    blob = await response.blob();
+  } catch {
+    notifyWarning('导出下载失败，请稍后重试');
     return;
   }
-  const filename = parseContentDispositionFilename(response.headers.get('content-disposition'))
-    ?? fallbackFileName;
-  triggerBrowserDownload(blob, filename);
+  await handleDownloadResponse(response, blob, fallbackFileName);
 }

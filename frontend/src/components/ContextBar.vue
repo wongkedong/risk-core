@@ -2,8 +2,9 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { Refresh } from '@element-plus/icons-vue';
-import { findMenuByPath, type ContextMode } from '@/core/navigation';
+import type { ContextMode } from '@/core/navigation';
 import { shiftIsoDate, useContextStore } from '@/stores/context';
+import { useNavigationStore } from '@/stores/navigation';
 
 interface RangeShortcut {
   text: string;
@@ -12,9 +13,10 @@ interface RangeShortcut {
 
 const route = useRoute();
 const context = useContextStore();
+const navigationStore = useNavigationStore();
 
 const contextMode = computed<ContextMode>(
-  () => findMenuByPath(route.path)?.item.contextMode ?? 'none',
+  () => navigationStore.findMenu(route.path)?.item.contextMode ?? 'none',
 );
 
 function isoToDate(isoDate: string): Date {

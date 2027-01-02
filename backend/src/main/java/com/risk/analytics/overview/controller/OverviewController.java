@@ -37,10 +37,6 @@ public class OverviewController {
         this.overviewExportService = overviewExportService;
     }
 
-    public OverviewController(OverviewService overviewService) {
-        this(overviewService, null);
-    }
-
     @AuditLog(category = AuditCategory.QUERY, action = "产品总览明细查询")
     @GetMapping("/records")
     public Result<PageResult<OverviewMetricRow>> getRecords(

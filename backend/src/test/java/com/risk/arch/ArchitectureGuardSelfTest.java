@@ -17,6 +17,7 @@ import com.risk.arch.fixtures.platform.auth.AuthUsesCk;
 import com.risk.arch.fixtures.platform.auth.service.PortfolioAccessPolicy;
 import com.risk.arch.fixtures.platform.config.BadJdbcTemplateUser;
 import com.risk.arch.fixtures.platform.metric.projector.CkMetricProjector;
+import com.risk.arch.fixtures.platform.report.exec.CkReportExecutor;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
@@ -142,6 +143,12 @@ class ArchitectureGuardSelfTest {
     @Test
     void arch08_allowsWhitelistedCkMetricProjector() {
         JavaClasses classes = importFixture(CkMetricProjector.class);
+        assertDoesNotThrow(() -> ArchitectureRules.arch08(FIXTURE_ROOT).check(classes));
+    }
+
+    @Test
+    void arch08_allowsWhitelistedCkReportExecutor() {
+        JavaClasses classes = importFixture(CkReportExecutor.class);
         assertDoesNotThrow(() -> ArchitectureRules.arch08(FIXTURE_ROOT).check(classes));
     }
 

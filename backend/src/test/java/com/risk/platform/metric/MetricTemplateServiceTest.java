@@ -4,6 +4,7 @@ import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
 import com.risk.common.RequestContext;
 import com.risk.common.UserPrincipal;
+import com.risk.platform.auth.AdminAccessPolicy;
 import com.risk.platform.config.GlobalExceptionHandler;
 import com.risk.platform.metric.controller.MetricPlatformController;
 import com.risk.platform.metric.dto.CopyMetricTemplateRequest;
@@ -260,8 +261,21 @@ class MetricTemplateServiceTest {
     }
 
     @Test
+    void refreshEndpointRequiresAdminRole() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
+                        new MetricPlatformController(service, new AdminAccessPolicy()))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        mockMvc.perform(post("/api/platform/metrics/refresh"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
     void controllerMapsValidationAndPermissionErrorsToHttpCodes() throws Exception {
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MetricPlatformController(service))
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
+                        new MetricPlatformController(service, new AdminAccessPolicy()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
         mockMvc.perform(get("/api/platform/metrics/templates").param("moduleKey", MODULE))

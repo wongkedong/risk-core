@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.risk.platform.report.mapper.mysql.ReportAdminMapper">
+
+    <resultMap id="reportDefResultMap" type="com.risk.platform.report.entity.SysReportDefEntity">
+        <id property="reportCode" column="report_code"/>
+        <result property="reportName" column="report_name"/>
+        <result property="sqlTemplate" column="sql_template"/>
+        <result property="dateMode" column="date_mode"/>
+        <result property="enrichmentTypesJson" column="enrichment_types_json"/>
+        <result property="filtersJson" column="filters_json"/>
+        <result property="columnsJson" column="columns_json"/>
+        <result property="menuConfigJson" column="menu_config_json"/>
+        <result property="status" column="status"/>
+        <result property="publishedVersionNo" column="published_version_no"/>
+        <result property="lastDryRunHash" column="last_dry_run_hash"/>
+        <result property="remark" column="remark"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <resultMap id="reportVersionResultMap" type="com.risk.platform.report.entity.SysReportVersionEntity">
+        <id property="id" column="id"/>
+        <result property="reportCode" column="report_code"/>
+        <result property="versionNo" column="version_no"/>
+        <result property="reportName" column="report_name"/>
+        <result property="sqlTemplate" column="sql_template"/>
+        <result property="dateMode" column="date_mode"/>
+        <result property="enrichmentTypesJson" column="enrichment_types_json"/>
+        <result property="filtersJson" column="filters_json"/>
+        <result property="columnsJson" column="columns_json"/>
+        <result property="menuConfigJson" column="menu_config_json"/>
+        <result property="remark" column="remark"/>
+        <result property="publishedBy" column="published_by"/>
+        <result property="publishedAt" column="published_at"/>
+    </resultMap>
+
+    <sql id="defColumns">
+        report_code, report_name, sql_template, date_mode, enrichment_types_json, filters_json,
+        columns_json, menu_config_json, status, published_version_no, last_dry_run_hash,
+        remark, updated_by, updated_at
+    </sql>
+
+    <sql id="versionColumns">
+        id, report_code, version_no, report_name, sql_template, date_mode, enrichment_types_json,
+        filters_json, columns_json, menu_config_json, remark, published_by, published_at
+    </sql>
+
+    <select id="listReports" resultMap="reportDefResultMap">
+        SELECT <include refid="defColumns"/>
+        FROM sys_report_def
+        ORDER BY report_code ASC
+    </select>
+
+    <select id="findByCode" resultMap="reportDefResultMap">
+        SELECT <include refid="defColumns"/>
+        FROM sys_report_def
+        WHERE report_code = #{reportCode}
+        LIMIT 1
+    </select>
+
+    <insert id="insertReport" parameterType="com.risk.platform.report.entity.SysReportDefEntity">
+        INSERT INTO sys_report_def
+          (report_code, report_name, sql_template, date_mode, enrichment_types_json, filters_json,
+           columns_json, menu_config_json, status, published_version_no, last_dry_run_hash,
+           remark, updated_by)
+        VALUES
+          (#{reportCode}, #{reportName}, #{sqlTemplate}, #{dateMode}, #{enrichmentTypesJson},
+           #{filtersJson}, #{columnsJson}, #{menuConfigJson}, #{status}, #{publishedVersionNo},
+           #{lastDryRunHash}, #{remark}, #{updatedBy})
+    </insert>
+
+    <update id="updateDraft" parameterType="com.risk.platform.report.entity.SysReportDefEntity">
+        UPDATE sys_report_def
+        SET report_name = #{reportName},
+            sql_template = #{sqlTemplate},
+            date_mode = #{dateMode},
+            enrichment_types_json = #{enrichmentTypesJson},
+            filters_json = #{filtersJson},
+            columns_json = #{columnsJson},
+            menu_config_json = #{menuConfigJson},
+            remark = #{remark},
+            updated_by = #{updatedBy},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE report_code = #{reportCode}
+    </update>
+
+    <update id="updateDryRunHash">
+        UPDATE sys_report_def
+        SET last_dry_run_hash = #{lastDryRunHash},
+            updated_by = #{updatedBy},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE report_code = #{reportCode}
+    </update>
+
+    <update id="updatePublishState">
+        UPDATE sys_report_def
+        SET status = #{status},
+            published_version_no = #{publishedVersionNo},
+            updated_by = #{updatedBy},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE report_code = #{reportCode}
+    </update>
+
+    <delete id="deleteReport">
+        DELETE FROM sys_report_def
+        WHERE report_code = #{reportCode}
+    </delete>
+
+    <delete id="deleteVersions">
+        DELETE FROM sys_report_version
+        WHERE report_code = #{reportCode}
+    </delete>
+
+    <select id="listVersions" resultMap="reportVersionResultMap">
+        SELECT <include refid="versionColumns"/>
+        FROM sys_report_version
+        WHERE report_code = #{reportCode}
+        ORDER BY version_no DESC
+    </select>
+
+    <select id="findMaxVersionNo" resultType="java.lang.Integer">
+        SELECT MAX(version_no)
+        FROM sys_report_version
+        WHERE report_code = #{reportCode}
+    </select>
+
+    <select id="findVersion" resultMap="reportVersionResultMap">
+        SELECT <include refid="versionColumns"/>
+        FROM sys_report_version
+        WHERE report_code = #{reportCode}
+          AND version_no = #{versionNo}
+        LIMIT 1
+    </select>
+
+    <insert id="insertVersion" parameterType="com.risk.platform.report.entity.SysReportVersionEntity">
+        INSERT INTO sys_report_version
+          (report_code, version_no, report_name, sql_template, date_mode, enrichment_types_json,
+           filters_json, columns_json, menu_config_json, remark, published_by, published_at)
+        VALUES
+          (#{reportCode}, #{versionNo}, #{reportName}, #{sqlTemplate}, #{dateMode},
+           #{enrichmentTypesJson}, #{filtersJson}, #{columnsJson}, #{menuConfigJson},
+           #{remark}, #{publishedBy}, #{publishedAt})
+    </insert>
+</mapper>

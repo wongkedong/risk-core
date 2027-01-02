@@ -9,10 +9,12 @@ import com.risk.analytics.holding.dto.HoldingNetAssetDto;
 import com.risk.analytics.holding.dto.PenetrationMode;
 import com.risk.analytics.holding.mapper.ck.HoldingCkMapper;
 import com.risk.analytics.holding.service.HoldingChangeService;
+import com.risk.analytics.holding.service.HoldingExportService;
 import com.risk.analytics.holding.service.HoldingService;
 import com.risk.analytics.trade.controller.TradeController;
 import com.risk.analytics.trade.dto.TradeMetricRow;
 import com.risk.analytics.trade.mapper.ck.TradeCkMapper;
+import com.risk.analytics.trade.service.TradeExportService;
 import com.risk.analytics.trade.service.TradeService;
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
@@ -338,8 +340,9 @@ class HoldingTradeSlicesTest {
                         List.of(new MetricValueItem("long_amount", new BigDecimal("500"), null)))));
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
-                        new HoldingController(holdingService, mock(HoldingChangeService.class)),
-                        new TradeController(tradeService))
+                        new HoldingController(holdingService, mock(HoldingChangeService.class),
+                                mock(HoldingExportService.class)),
+                        new TradeController(tradeService, mock(TradeExportService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 

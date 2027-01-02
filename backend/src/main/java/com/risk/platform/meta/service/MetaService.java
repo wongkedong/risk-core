@@ -7,6 +7,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
 import com.risk.common.RequestContext;
+import com.risk.common.UserPrincipal;
 import com.risk.platform.auth.service.PortfolioAccessPolicy;
 import com.risk.platform.meta.dto.PortfolioItemDto;
 import com.risk.platform.meta.dto.SystemContextDto;
@@ -69,11 +70,15 @@ public class MetaService {
     }
 
     /**
-     * 平台日写入服务层兜底校验登录态；ADMIN 角色校验由控制器层的 AdminAccessPolicy 完成并映射 HTTP 403。
+     * 平台日写入服务层兜底校验：登录态 + ADMIN 角色双重校验，防止绕过控制器层守卫。
      */
     private void assertPlatformDateWritable() {
-        if (RequestContext.get() == null) {
+        UserPrincipal user = RequestContext.get();
+        if (user == null) {
             throw new BizException(ErrorCode.UNAUTHORIZED, "未登录");
+        }
+        if (!"ADMIN".equalsIgnoreCase(user.roleCode())) {
+            throw new BizException(ErrorCode.FORBIDDEN, "权限不足，仅管理员可操作");
         }
     }
 

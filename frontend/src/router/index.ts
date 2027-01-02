@@ -5,6 +5,7 @@ import AppShell from '@/components/AppShell.vue';
 import { getDefaultHomePath, getMenuGroups } from '@/core/navigation';
 import { useAuthStore } from '@/stores/auth';
 import { useContextStore } from '@/stores/context';
+import { useNavigationStore } from '@/stores/navigation';
 
 /** 菜单项 key -> 业务页面懒加载函数；新增子菜单时只需在此注册对应页面。 */
 const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
@@ -14,6 +15,7 @@ const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
   'admin-metrics': () => import('@/features/admin/AdminMetricPage.vue'),
   'admin-templates': () => import('@/features/admin/AdminTemplatePage.vue'),
   'admin-dicts': () => import('@/features/admin/AdminDictPage.vue'),
+  'admin-reports': () => import('@/features/admin/AdminReportPage.vue'),
   'admin-users': () => import('@/features/admin/AdminUserPage.vue'),
   'admin-audit-logs': () => import('@/features/admin/AdminAuditLogPage.vue'),
 };
@@ -51,6 +53,16 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', redirect: () => getDefaultHomePath() },
       ...menuRoutes,
+      {
+        path: '/reports/:reportCode',
+        name: 'report-view',
+        component: () => import('@/features/report/LedgerReportView.vue'),
+        meta: {
+          title: '台账报表',
+          contextMode: 'portfolio-date',
+          requiresAdmin: false,
+        },
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: () => getDefaultHomePath() },
@@ -85,11 +97,19 @@ router.beforeEach(async (to) => {
     ElMessage.warning('权限不足，仅管理员可访问');
     return { path: '/portfolio/overview' };
   }
+  const navigationStore = useNavigationStore();
+  try {
+    await navigationStore.ensureLoaded();
+  } catch {
+    // core/http.ts 已统一提示错误，菜单加载失败不阻断页面进入
+  }
   return true;
 });
 
 router.afterEach((to) => {
-  const title = to.meta.title;
+  const navigationStore = useNavigationStore();
+  const dynamicLabel = navigationStore.findMenu(to.path)?.item.label;
+  const title = dynamicLabel ?? to.meta.title;
   document.title = typeof title === 'string'
     ? `${title} - 风险绩效分析系统`
     : '风险绩效分析系统';

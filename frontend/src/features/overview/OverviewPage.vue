@@ -4,10 +4,11 @@ import MetricDataTable from '@/components/MetricDataTable.vue';
 import MetricTemplateBar from '@/components/MetricTemplateBar.vue';
 import MetricTemplateModal from '@/components/MetricTemplateModal.vue';
 import MetricTrendPanel from '@/components/MetricTrendPanel.vue';
-import type { PortfolioMetricTrendSeries, SaveMetricTemplatePayload } from '@/core/metricGrouping';
+import type { SaveMetricTemplatePayload } from '@/core/metricGrouping';
 import { useContextStore } from '@/stores/context';
 import { useMetricStore } from '@/stores/metric';
-import { fetchOverviewRecords, fetchOverviewTrends } from './api';
+import { fetchOverviewRecords } from './api';
+import { useOverviewTrends } from './useOverviewTrends';
 import { downloadBlobFile } from '@/core/fileDownload';
 import type { OverviewMetricRow } from './types';
 type OverviewView = 'table' | 'chart';
@@ -28,16 +29,12 @@ const page = ref(1);
 const size = ref(50);
 const loading = ref(false);
 const exporting = ref(false);
-const dates = ref<string[]>([]);
-const series = ref<PortfolioMetricTrendSeries[]>([]);
-const trendLoading = ref(false);
+const { dates, series, trendLoading, resetTrends, isTrendFresh, loadTrends } = useOverviewTrends();
 const activeView = ref<OverviewView>('table');
 const modalVisible = ref(false);
 const saving = ref(false);
 let tableSeq = 0;
-let trendSeq = 0;
 let lastTableKey = '';
-let lastTrendKey = '';
 const showDateColumn = computed(() => {
   const byCode = new Map(catalog.value.map((def) => [def.metricCode, def]));
   return metricCodes.value.some((code) => (byCode.get(code)?.sourceGroup ?? 'BASE_INFO') !== 'BASE_INFO');
@@ -84,39 +81,13 @@ async function loadRecords(): Promise<void> {
   }
 }
 
-async function loadTrends(): Promise<void> {
-  if (!hasTrends.value) return;
-  const query = currentQuery();
-  if (!query) {
-    dates.value = [];
-    series.value = [];
-    lastTrendKey = '';
-    trendLoading.value = false;
-    return;
-  }
-  const seq = ++trendSeq;
-  trendLoading.value = true;
-  try {
-    const trend = await fetchOverviewTrends({
-      portIds: query.portIds, startDate: query.startDate, endDate: query.endDate,
-      templateId: query.tplId,
-    });
-    if (seq !== trendSeq) return;
-    dates.value = trend?.dates ?? [];
-    series.value = trend?.series ?? [];
-    lastTrendKey = queryKey();
-  } finally {
-    if (seq === trendSeq) trendLoading.value = false;
-  }
-}
-
 function switchView(value: unknown): void {
   if (value !== 'table' && value !== 'chart') return;
   if (value === 'chart' && !hasTrends.value) return;
   if (activeView.value === value) return;
   activeView.value = value;
   if (value === 'chart') {
-    if (lastTrendKey !== queryKey()) void loadTrends();
+    if (!isTrendFresh(queryKey())) void loadTrends(hasTrends.value, currentQuery(), queryKey());
   } else if (lastTableKey !== tableKey()) {
     void loadRecords();
   }
@@ -181,10 +152,13 @@ watch(
   () => {
     page.value = 1;
     lastTableKey = '';
-    lastTrendKey = '';
     if (activeView.value === 'chart' && !hasTrends.value) activeView.value = 'table';
-    if (activeView.value === 'chart') void loadTrends();
-    else void loadRecords();
+    if (activeView.value === 'chart') {
+      void loadTrends(hasTrends.value, currentQuery(), queryKey());
+    } else {
+      resetTrends();
+      void loadRecords();
+    }
   },
   { immediate: true },
 );

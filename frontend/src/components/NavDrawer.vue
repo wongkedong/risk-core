@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { findMenuByPath, getVisibleMenuGroups } from '@/core/navigation';
+import { filterVisibleMenuGroups } from '@/core/navigation';
 import { useAuthStore } from '@/stores/auth';
+import { useNavigationStore } from '@/stores/navigation';
 
 defineProps<{ layout: 'left' | 'top' }>();
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+const navigationStore = useNavigationStore();
 
-const groups = computed(() => getVisibleMenuGroups(authStore.isAdmin));
+const groups = computed(() => filterVisibleMenuGroups(navigationStore.menuGroups, authStore.isAdmin));
 const defaultOpeneds = computed<string[]>(() => {
   const keys: string[] = [];
   for (const group of groups.value) {
@@ -21,7 +23,7 @@ const defaultOpeneds = computed<string[]>(() => {
   }
   return keys;
 });
-const activePath = computed(() => findMenuByPath(route.path)?.item.path ?? route.path);
+const activePath = computed(() => navigationStore.findMenu(route.path)?.item.path ?? route.path);
 
 function navigate(path: string): void {
   if (path !== activePath.value) {

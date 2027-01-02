@@ -8,6 +8,7 @@ import com.risk.analytics.holding.dto.PenetrationMode;
 import com.risk.analytics.holding.mapper.ck.HoldingCkMapper;
 import com.risk.analytics.holding.mapper.ck.HoldingTradeCkMapper;
 import com.risk.analytics.holding.service.HoldingChangeService;
+import com.risk.analytics.holding.service.HoldingExportService;
 import com.risk.analytics.holding.service.HoldingService;
 import com.risk.common.BizException;
 import com.risk.common.ErrorCode;
@@ -226,7 +227,8 @@ class HoldingChangeServiceTest {
                 .thenReturn(List.of(zipper("S1", START, END, text("sec_name", "债券Z"))));
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
-                        new HoldingController(mock(HoldingService.class), service))
+                        new HoldingController(mock(HoldingService.class), service,
+                                mock(HoldingExportService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
 
         mockMvc.perform(get("/api/analytics/holding/changes")

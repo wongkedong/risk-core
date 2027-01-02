@@ -35,16 +35,16 @@ describe('core/navigation 声明式导航注册表', () => {
     expect(system.subTitle).toBe('基础配置');
     expect(system.requiresAdmin).toBe(true);
     expect(system.children.map((item) => item.label)).toEqual([
-      '指标库管理', '系统模板管理', '数据字典管理', '用户与组合授权', '操作审计日志',
+      '指标库管理', '系统模板管理', '数据字典管理', '台账报表管理', '用户与组合授权', '操作审计日志',
     ]);
     expect(system.children.map((item) => item.contextMode)).toEqual([
-      'none', 'none', 'none', 'none', 'none',
+      'none', 'none', 'none', 'none', 'none', 'none',
     ]);
     expect(system.sections?.map((section) => section.label)).toEqual([
       '基础配置', '权限与审计',
     ]);
     expect(system.sections?.map((section) => section.children.map((item) => item.label))).toEqual([
-      ['指标库管理', '系统模板管理', '数据字典管理'],
+      ['指标库管理', '系统模板管理', '数据字典管理', '台账报表管理'],
       ['用户与组合授权', '操作审计日志'],
     ]);
   });

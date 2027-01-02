@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const elMessageMock = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }));
-
-vi.mock('element-plus', () => ({ ElMessage: elMessageMock }));
-
+import { configureNotifier } from '../notify';
 import {
   downloadBlobFile,
   parseContentDispositionFilename,
   resolveDownloadErrorMessage,
 } from '../fileDownload';
+
+const warningMock = vi.fn();
+configureNotifier({ warning: warningMock });
 
 function jsonResponse(body: unknown, status: number): Response {
   return {
@@ -38,7 +37,7 @@ describe('core/fileDownload 文件名解析', () => {
 
 describe('core/fileDownload 错误 Blob 拦截', () => {
   beforeEach(() => {
-    elMessageMock.warning.mockReset();
+    warningMock.mockReset();
     vi.unstubAllGlobals();
   });
 
@@ -47,7 +46,7 @@ describe('core/fileDownload 错误 Blob 拦截', () => {
 
     await downloadBlobFile('/api/analytics/overview/export', { portIds: ['P1'] });
 
-    expect(elMessageMock.warning).toHaveBeenCalledWith('当前导出任务较多，请稍后再试');
+    expect(warningMock).toHaveBeenCalledWith('当前导出任务较多，请稍后再试');
     expect(globalThis.document).toBeUndefined();
   });
 
@@ -57,14 +56,14 @@ describe('core/fileDownload 错误 Blob 拦截', () => {
     )));
 
     await downloadBlobFile('/api/analytics/overview/export');
-    expect(elMessageMock.warning).toHaveBeenCalledWith(
+    expect(warningMock).toHaveBeenCalledWith(
       '导出数据超过 50,000 行上限，请缩小日期或组合范围',
     );
 
-    elMessageMock.warning.mockReset();
+    warningMock.mockReset();
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ message: '权限不足' }, 200)));
     await downloadBlobFile('/api/analytics/holding/full-assets/export');
-    expect(elMessageMock.warning).toHaveBeenCalledWith('权限不足');
+    expect(warningMock).toHaveBeenCalledWith('权限不足');
   });
 
   it('403 优先使用后端 message，空 message 回退权限不足', () => {

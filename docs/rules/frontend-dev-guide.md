@@ -9,11 +9,11 @@
 
 ```text
 frontend/src/
-├── core/          # 零业务依赖：types / http / format / navigation
-├── stores/        # 全局上下文：auth / context / metric / dict
-├── components/    # 跨页布局与纯展示组件（AppShell / NavDrawer / SubMenuTabs / ContextBar / MetricCard / MetricSectionGrid / MetricDataTable / MetricTrendPanel / MetricTemplateBar / MetricTemplateModal）
-├── router/        # 由 MENU_REGISTRY + MENU_COMPONENTS 自动生成业务路由
-└── features/      # 业务垂直切片：auth / overview / holding / trade / admin
+├── core/          # 零业务依赖：types / http / format / navigation（含统一菜单合并纯函数）
+├── stores/        # 全局上下文：auth / context / metric / dict / navigation
+├── components/    # 跨页布局与纯展示组件（AppShell / NavDrawer / SubMenuTabs / ContextBar / MetricDataTable / MetricTrendPanel / MetricTemplateBar / MetricTemplateModal）
+├── router/        # 由 MENU_REGISTRY + MENU_COMPONENTS 自动生成业务路由，并注册动态台账路由
+└── features/      # 业务垂直切片：auth / overview / holding / trade / report / admin
 ```
 
 - 依赖方向：`features -> components / stores -> core`，单向自上而下，严禁反向依赖与同级互调。
@@ -37,25 +37,26 @@ frontend/src/
 ## 3. 声明式导航结构
 
 ```text
-core/navigation.ts (MENU_REGISTRY / getMenuGroups / getDefaultHomePath / findMenuByPath)
-   ├── router/index.ts           MENU_COMPONENTS 懒加载映射 key -> Page.vue，生成 path/name/meta
-   ├── components/NavDrawer.vue  左侧常驻菜单 / 顶部悬浮下拉主菜单
-   ├── components/SubMenuTabs.vue 已打开页面标签栏（关闭其他 / 关闭左侧 / 关闭右侧）
-   ├── components/AppShell.vue   顶栏、布局切换、组合容器
-   └── components/ContextBar.vue 按 contextMode 渲染上下文控件
+core/navigation.ts (MENU_REGISTRY / mergeUnifiedMenus / getDefaultHomePath / findMenuByPath)
+   ├── stores/navigation.ts      登录后拉取 GET /api/reports/menus，原生与 SQL 台账统一合并 + reloadDynamicMenus()
+   ├── router/index.ts           MENU_COMPONENTS 懒加载映射 key -> Page.vue；动态路由 /reports/:reportCode -> LedgerReportView
+   ├── components/NavDrawer.vue  左侧常驻菜单 / 顶部悬浮下拉主菜单（统一消费合并导航树）
+   ├── components/SubMenuTabs.vue 已打开页面标签栏（统一消费合并导航树，支持动态台账标签）
+   ├── components/AppShell.vue   顶栏、布局切换、组合容器；登录后加载字典与动态菜单
+   └── components/ContextBar.vue 按合并菜单 contextMode 渲染上下文控件（动态台账只读消费顶部组合/日期）
 ```
 
 - `MENU_REGISTRY` 仅登记已上线的真实主菜单，严禁展示「敬请期待」等占位项。
-- 业务路由由 `getMenuGroups()` 自动生成：`path = item.path`、`name = item.key`、`meta = { title: item.label, menuKey: item.key, contextMode: item.contextMode }`；缺失 `MENU_COMPONENTS[item.key]` 会在启动时抛错。
+- 业务路由由 `getMenuGroups()` 自动生成：`path = item.path`、`name = item.key`、`meta = { title: item.label, menuKey: item.key, contextMode: item.contextMode }`；缺失 `MENU_COMPONENTS[item.key]` 会在启动时抛错。动态 SQL 台账统一命中 `/reports/:reportCode`，由 `LedgerReportView.vue` 按 `reportCode` 复用渲染。
 - `/`、已登录访问 `/login`、`/:pathMatch(.*)*` 均动态重定向至 `getDefaultHomePath()`，严禁保留旧扁平路径兼容。
-- `stores/context.ts` 是全站唯一筛选事实来源：`selectedPortIds: string[]`（最多 20 个，默认首个授权组合）+ `dateRange: [string, string]`（由平台日初始化）；切页、切模板、切视图时严禁重置或反向改写。单产品页面只读消费派生只读 getter `selectedPortId`（首项）与 `bizDate`（区间截止日）。
+- `stores/context.ts` 是全站唯一筛选事实来源：`selectedPortIds: string[]`（最多 20 个，默认首个授权组合）+ `dateRange: [string, string]`（由平台日初始化）；切页、切模板、切视图时严禁重置或反向改写。当前持仓分析 / 交易分析页面、产品总览与动态台账页面均只读消费 `selectedPortIds` 与 `dateRange` 全量数组；需要单产品口径的场景可只读消费派生只读 getter `selectedPortId`（首项）与 `bizDate`（区间截止日）。
 
 ### 3.1 「投资分析 / 系统管理」导航分组与权限轻提示规范
 
 - `MENU_REGISTRY` 固定两个主菜单分组，顶层为业务域而非页面：
-  - **投资分析**（`key: 'invest'`，`requiresAdmin: false`，`subTitle: '组合分析'`）：下挂产品总览 | 持仓分析 | 交易分析，`contextMode: 'portfolio-range'`。
+  - **投资分析**（`key: 'invest'`，`requiresAdmin: false`，`subTitle: '组合分析'`）：通过 `sections` 分为「组合分析」（产品总览 | 持仓分析 | 交易分析，`contextMode: 'portfolio-range'`）与「台账报表」（`key: 'ledger-reports'`，默认 SQL 台账挂载容器，无已发布台账时自动隐藏）；SQL 台账还可按 `parentMenuKey: 'portfolio-analysis'` 挂载至「组合分析」。动态菜单由 `mergeUnifiedMenus` 按 `groupKey` / `parentMenuKey` / `sortOrder` 合并，绝不修改 `MENU_REGISTRY`。
   - **系统管理**（`key: 'system'`，`requiresAdmin: true`，`contextMode: 'none'`）：通过 `sections` 并列两个二级业务域（`children` 保持扁平全量用于路由与路径反查）：
-    - **基础配置**：指标库管理 | 系统模板管理 | 数据字典管理；
+    - **基础配置**：指标库管理 | 系统模板管理 | 数据字典管理 | 台账报表管理；
     - **权限与审计**：用户与组合授权 | 操作审计日志。
 - 分组显隐一律走 `getVisibleMenuGroups(isAdmin)`（`NavDrawer` 已内置）：`requiresAdmin: true` 的分组对普通用户整体隐藏，严禁在组件内手写角色判断散落各处。
 - 路由守卫（`router/index.ts`）：`to.meta.requiresAdmin === true && !authStore.isAdmin` 时调用 `ElMessage.warning('权限不足，仅管理员可访问')` 并返回 `{ path: '/portfolio/overview' }` 平滑回退，**绝不跳转孤立 403 报错死页**。
@@ -71,9 +72,18 @@ core/navigation.ts (MENU_REGISTRY / getMenuGroups / getDefaultHomePath / findMen
 - 图表展示名翻译经 `labelFor` 参数注入（如 `buildPieOption(slices, selected, labelFor)`），点击联动须用“展示名 → rawCode”反查映射回查原始码值后再传参。
 - 管理端（指标/模板/字典）写操作成功后分别调用 `metricStore.invalidateAll()` / `metricStore.invalidateModule(moduleKey)` / `dictStore.reload()`，保证切回投研页即时生效。
 
+### 3.3 统一动态菜单与台账报表切片规范
+
+- 登录进入主框架或路由守卫进入受保护路由时，`stores/navigation.ts` 调用 `ensureLoaded()` 拉取 `GET /api/reports/menus` 一次（幂等）；仅返回 `PUBLISHED` 状态台账的统一菜单定义（与原生菜单属性同构：`menuCode / menuName / menuType / groupKey / parentMenuKey / routePath / contextMode / permissionCode / sortOrder / reportCode / dateMode / filters`）。
+- `NavDrawer.vue`、`SubMenuTabs.vue`、`ContextBar.vue` 必须统一消费 `navigationStore.menuGroups` 与 `navigationStore.findMenu(path)`，严禁为 SQL 台账写特例渲染；动态路由 `/reports/:reportCode` 的 `contextMode` 为 `portfolio-date`，只读消费 `stores/context.ts` 的 `selectedPortIds` 与 `dateRange`（截面日取 `endDate`，区间取 `startDate ~ endDate`）。
+- 管理端发布、下线、回滚成功后必须 `await navigationStore.reloadDynamicMenus()` 热刷新导航；退出登录时 `navigationStore.reset()`。
+- `features/report/` 通用台账视图：`ReportFilterBar.vue` 按菜单 `filters` 元数据渲染文本/字典下拉/布尔筛选；`TabularDataTable.vue` 纯展示（`formatDict` 由页面传入，保持零 Store 耦合，空值显示 `--`，数值列右对齐）；`LedgerReportView.vue` 监听 `route.params.reportCode` 变化时必须先重置筛选与页码、递增 `requestSeq` 再拉取，杜绝快速切换旧响应覆盖新台账；查询走 `POST /api/reports/{reportCode}/query`，全量导出复用 `core/fileDownload.ts` 的 `downloadBlobPostFile`（POST JSON，400/403/429 轻提示不下载损坏文件）。
+- 管理端「台账报表管理」（`features/admin/AdminReportPage.vue`）复用 `reportTypes.ts` / `reportApi.ts` 强类型契约；`reportColumnSync.ts` 的 `mergeColumnsFromDryRun` 仅纯函数处理列配置同步（保留已有中文表头/字典/显隐，追加新列并清理残留列）；`ReportEditorDrawer.vue` 通过 Task 1 试运行接口获取 LIMIT 5 预览与推演列；`ReportVersionModal.vue` 展示不可变发布快照并支持一键回滚。
+- **配置同步 UI**：`AdminReportPage.vue` 顶部「导出选中配置」调用 `/api/admin/reports/sync/export` 下载 `report-configs-YYYYMMDD-HHmmss.json`；「导入同步配置」打开 `ReportSyncImportModal.vue`：先本地 JSON 解析与顶层结构守卫，再调用 `/sync/preview` 无副作用预检；左侧按 `NEW` / `CHANGED` / `UNCHANGED` / `INVALID` 展示勾选列表（`NEW`/`CHANGED` 默认勾选，`UNCHANGED` 默认不勾，`INVALID` 置顶锁定禁选并展示原因）；右侧通过 `reportDiffHelper.ts` 的 LCS 行级 SQL 差异（`ADDED` / `REMOVED` / `SAME`）与配置字段差异表展示；点击「导入选中项至草稿」调用 `/sync/apply` 仅写入工作草稿并清空试运行摘要，绝不直接覆盖线上发布版本，导入后须在目标环境试运行验证再发布。
+
 ## 4. 命名与契约约定
 
-- 路径：`/<groupKey>/<itemKey>`，投资分析为 `/portfolio/overview`、`/portfolio/holding`、`/portfolio/trade`；系统管理为 `/admin/metrics`、`/admin/templates`、`/admin/dicts`、`/admin/users`、`/admin/audit-logs`（路由 meta 自动携带 `requiresAdmin: true`）。
+- 路径：`/<groupKey>/<itemKey>`，投资分析静态页为 `/portfolio/overview`、`/portfolio/holding`、`/portfolio/trade`，动态台账统一为 `/reports/:reportCode`；系统管理为 `/admin/metrics`、`/admin/templates`、`/admin/dicts`、`/admin/reports`、`/admin/users`、`/admin/audit-logs`（路由 meta 自动携带 `requiresAdmin: true`）。
 - `MainMenuGroup.order` 升序展示；最小 `order` 且 `children` 非空的组的首个子菜单即默认首页，新增主菜单不得挤占现有 `order`。
 - `item.key` 与 `features/<slice>/` 目录名保持一致（小写连字符）且**全局唯一**；当后续扩展多个主菜单出现同名功能时，必须带域前缀区分（如 `risk-overview`、`attribution-summary`）。
 - `ContextMode`：当前 `portfolio` 三个子菜单统一使用 `'portfolio-range'`（通用多选产品 + 时间段）；`'portfolio-date'`（组合 + 单日）仅作历史类型保留、新模块不推荐使用；`'none'`（整栏隐藏）；无需组合/日期的新模块统一选 `'none'`。
@@ -123,6 +133,7 @@ const MENU_COMPONENTS: Record<string, () => Promise<{ default: Component }>> = {
 - 明细行映射约定：切片私有行 DTO 需适配 `MetricDataTable` 的通用 `MetricTableRow`（`portId / portName / bizDate / secId? / secName? / items`），日期列映射保持原始口径（如交易明细将 `tranDate` 映射为 `bizDate` 展示）。
 - **全量导出规范（Phase 4B 起）**：严禁在前端拼接当前页 CSV 死代码；总览/持仓全量资产/交易资产明细的「全量导出」按钮统一调用 `core/fileDownload.ts` 的 `downloadBlobFile` 携带 Bearer Token 下载后端流式接口（`/api/analytics/overview/export`、`/api/analytics/holding/full-assets/export`、`/api/analytics/trade/records/export`）。导出中按钮通过 `MetricDataTable` 的 `exportLoading` 置 `loading` 防连点；`400`（超过 50,000 行上限）/`403`（权限不足）/`429`（并发限流统一提示“当前导出任务较多，请稍后再试”）必须读取 JSON 错误信息轻提示，严禁下载损坏文件。
 - **操作审计日志页**：`/admin/audit-logs` 仅只读分页查询（时间、操作人、动作分类、仅看慢查询 ≥3s、仅看失败），耗时 `durationMs` 达 3000ms 醒目标记、失败状态可悬浮查看 `errorSummary`；页面不得出现修改或删除入口，纯展示规范收口到 `features/admin/userAuthGuard.ts`。
+- **台账报表管理页**（`/admin/reports`）：列表展示草稿/已发布/已下线状态、当前发布版本号与挂载位置，多选用于「导出选中配置」；编辑抽屉包含基础与菜单挂载、CK 表/列只读参考、受控 SQL 编排与试运行 LIMIT 5 预览、一键同步列配置与筛选配置；历史版本弹窗支持回滚；发布/下线/回滚成功后必须调用 `navigationStore.reloadDynamicMenus()`。
 - 平台日由 `AppShell.vue` 顶栏右上角选择器调用 `context.updatePlatformDate` 持久化，变更后自动重置默认 `dateRange` 并重拉组合；页面不得自行修改平台日。
 
 ## 6. 布局与视觉约定

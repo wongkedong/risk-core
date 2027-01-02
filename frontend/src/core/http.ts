@@ -1,5 +1,5 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
-import { ElMessage } from 'element-plus';
+import { notifyError, notifyWarning } from './notify';
 import { ApiError, type Result } from './types';
 
 interface HttpAuthConfig {
@@ -63,9 +63,9 @@ function rejectError(
     authConfig.onUnauthorized?.();
   } else if (httpStatus === 403 || code === 'FORBIDDEN') {
     // 越权访问统一轻提示，绝不跳转孤立 403 报错页
-    ElMessage.warning('权限不足');
+    notifyWarning('权限不足');
   } else {
-    ElMessage.error(message);
+    notifyError(message);
   }
   return Promise.reject(new ApiError(message, code, httpStatus));
 }

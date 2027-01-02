@@ -3,6 +3,7 @@ package com.risk.platform.metric.controller;
 import com.risk.common.Result;
 import com.risk.platform.audit.AuditCategory;
 import com.risk.platform.audit.AuditLog;
+import com.risk.platform.auth.AdminAccessPolicy;
 import com.risk.platform.metric.dto.CopyMetricTemplateRequest;
 import com.risk.platform.metric.dto.MetricDefDto;
 import com.risk.platform.metric.dto.MetricRefreshResultDto;
@@ -30,9 +31,12 @@ import java.util.List;
 public class MetricPlatformController {
 
     private final MetricTemplateService metricTemplateService;
+    private final AdminAccessPolicy adminAccessPolicy;
 
-    public MetricPlatformController(MetricTemplateService metricTemplateService) {
+    public MetricPlatformController(MetricTemplateService metricTemplateService,
+                                    AdminAccessPolicy adminAccessPolicy) {
         this.metricTemplateService = metricTemplateService;
+        this.adminAccessPolicy = adminAccessPolicy;
     }
 
     @GetMapping("/catalog")
@@ -43,6 +47,7 @@ public class MetricPlatformController {
     @AuditLog(category = AuditCategory.ADMIN_WRITE, action = "刷新指标目录")
     @PostMapping("/refresh")
     public Result<MetricRefreshResultDto> refresh() {
+        adminAccessPolicy.assertAdmin();
         return Result.ok(metricTemplateService.refreshCatalog());
     }
 

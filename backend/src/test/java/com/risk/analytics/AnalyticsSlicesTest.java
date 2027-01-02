@@ -4,6 +4,7 @@ import com.risk.analytics.overview.controller.OverviewController;
 import com.risk.analytics.overview.dto.OverviewMetricRow;
 import com.risk.analytics.overview.dto.OverviewTrendDto;
 import com.risk.analytics.overview.dto.PortfolioMetricTrendSeries;
+import com.risk.analytics.overview.service.OverviewExportService;
 import com.risk.analytics.overview.service.OverviewService;
 import com.risk.analytics.overview.service.OverviewSourceCoordinator;
 import com.risk.common.BizException;
@@ -306,7 +307,8 @@ class AnalyticsSlicesTest {
 
     @Test
     void controllersExposeRecordsAndTrendsRoutesOnly() throws Exception {
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new OverviewController(overviewService))
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
+                        new OverviewController(overviewService, mock(OverviewExportService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 

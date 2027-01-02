@@ -45,10 +45,6 @@ public class HoldingController {
         this.holdingExportService = holdingExportService;
     }
 
-    public HoldingController(HoldingService holdingService, HoldingChangeService holdingChangeService) {
-        this(holdingService, holdingChangeService, null);
-    }
-
     @AuditLog(category = AuditCategory.QUERY, action = "持仓资产配置查询")
     @GetMapping("/allocation")
     public Result<HoldingAllocationDto> getAllocation(

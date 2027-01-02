@@ -146,15 +146,18 @@ public final class ArchitectureRules {
 
     /**
      * ARCH-08：JdbcTemplate 唯一白名单。
-     * 除 com.risk.platform.metric.projector.CkMetricProjector 外，任何类严禁依赖
+     * 除 com.risk.platform.metric.projector.CkMetricProjector 与受控动态报表执行器
+     * com.risk.platform.report.exec.CkReportExecutor 外，任何类严禁依赖
      * JdbcTemplate / NamedParameterJdbcTemplate。
      */
     public static ArchRule arch08(String root) {
         String allowedProjector = root + ".platform.metric.projector.CkMetricProjector";
+        String allowedReportExecutor = root + ".platform.report.exec.CkReportExecutor";
         String allowedBeanFactory = root + ".platform.config.DataSourceConfig";
         ArchRule noJdbcTemplate = ArchRuleDefinition.noClasses()
                 .that().resideInAPackage(root + "..")
                 .and().doNotHaveFullyQualifiedName(allowedProjector)
+                .and().doNotHaveFullyQualifiedName(allowedReportExecutor)
                 .and().doNotHaveFullyQualifiedName(allowedBeanFactory)
                 .should().dependOnClassesThat()
                 .haveFullyQualifiedName("org.springframework.jdbc.core.JdbcTemplate")
@@ -162,6 +165,7 @@ public final class ArchitectureRules {
         ArchRule noNamedParameterJdbcTemplate = ArchRuleDefinition.noClasses()
                 .that().resideInAPackage(root + "..")
                 .and().doNotHaveFullyQualifiedName(allowedProjector)
+                .and().doNotHaveFullyQualifiedName(allowedReportExecutor)
                 .and().doNotHaveFullyQualifiedName(allowedBeanFactory)
                 .should().dependOnClassesThat()
                 .haveFullyQualifiedName("org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate")

@@ -36,10 +36,6 @@ public class TradeController {
         this.tradeExportService = tradeExportService;
     }
 
-    public TradeController(TradeService tradeService) {
-        this(tradeService, null);
-    }
-
     @AuditLog(category = AuditCategory.QUERY, action = "交易统计查询")
     @GetMapping("/summary")
     public Result<TradeSummaryDto> getTradeSummary(

@@ -8,11 +8,13 @@ import SubMenuTabs from './SubMenuTabs.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useContextStore } from '@/stores/context';
 import { useDictStore } from '@/stores/dict';
+import { useNavigationStore } from '@/stores/navigation';
 
 const router = useRouter();
 const authStore = useAuthStore();
 const contextStore = useContextStore();
 const dictStore = useDictStore();
+const navigationStore = useNavigationStore();
 const navLayout = computed(() => authStore.navLayout);
 const isAdmin = computed(() => authStore.isAdmin);
 const platformDateUpdating = ref(false);
@@ -43,18 +45,27 @@ async function handleLogout(): Promise<void> {
   authStore.logout();
   contextStore.reset();
   dictStore.reset();
+  navigationStore.reset();
   await router.replace('/login');
 }
 
-// 登录进入主框架后加载全量启用字典，供渲染层翻译热生效
+// 登录进入主框架后加载全量启用字典与已发布 SQL 台账统一菜单
 onMounted(() => {
   void dictStore.ensureLoaded();
+  void navigationStore.ensureLoaded().catch(() => {
+    // core/http.ts 已统一提示错误
+  });
 });
 
-// 会话恢复/切换账号后确保字典与当前用户匹配
+// 会话恢复/切换账号后确保字典、动态菜单与当前用户匹配
 watch(() => authStore.isAuthenticated(), (authenticated) => {
   if (authenticated) {
     void dictStore.ensureLoaded();
+    void navigationStore.ensureLoaded().catch(() => {
+      // core/http.ts 已统一提示错误
+    });
+  } else {
+    navigationStore.reset();
   }
 });
 </script>

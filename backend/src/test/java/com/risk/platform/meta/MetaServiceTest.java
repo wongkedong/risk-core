@@ -63,7 +63,7 @@ class MetaServiceTest {
                 portfolioMetaCkMapper, portfolioAccessPolicy);
         when(sysConfigMapper.findConfigValue("platform_date")).thenReturn("2026-12-31");
         when(sysConfigMapper.findConfigValue("default_date_range_days")).thenReturn("90");
-        RequestContext.set(new UserPrincipal(1L, "tester", "测试用户", "USER", "ALL"));
+        RequestContext.set(new UserPrincipal(1L, "tester", "测试用户", "ADMIN", "ALL"));
     }
 
     @AfterEach
@@ -127,6 +127,15 @@ class MetaServiceTest {
         BizException ex = assertThrows(BizException.class,
                 () -> metaService.updatePlatformDate(LocalDate.of(2027, 1, 1)));
         assertEquals(ErrorCode.UNAUTHORIZED, ex.getErrorCode());
+        verify(sysConfigMapper, never()).updateConfigValue("platform_date", "2027-01-01");
+    }
+
+    @Test
+    void updatePlatformDateWithNonAdminRoleThrowsForbidden() {
+        RequestContext.set(new UserPrincipal(2L, "analyst", "分析用户", "USER", "ALL"));
+        BizException ex = assertThrows(BizException.class,
+                () -> metaService.updatePlatformDate(LocalDate.of(2027, 1, 1)));
+        assertEquals(ErrorCode.FORBIDDEN, ex.getErrorCode());
         verify(sysConfigMapper, never()).updateConfigValue("platform_date", "2027-01-01");
     }
 

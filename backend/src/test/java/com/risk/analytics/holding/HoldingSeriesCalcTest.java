@@ -8,6 +8,7 @@ import com.risk.analytics.holding.dto.HoldingSeriesItemDto;
 import com.risk.analytics.holding.dto.PenetrationMode;
 import com.risk.analytics.holding.mapper.ck.HoldingCkMapper;
 import com.risk.analytics.holding.service.HoldingChangeService;
+import com.risk.analytics.holding.service.HoldingExportService;
 import com.risk.analytics.holding.service.HoldingSeriesCalc;
 import com.risk.analytics.holding.service.HoldingService;
 import com.risk.common.BizException;
@@ -198,7 +199,8 @@ class HoldingSeriesCalcTest {
         verifyNoInteractions(projector);
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
-                        new HoldingController(holdingService, mock(HoldingChangeService.class)))
+                        new HoldingController(holdingService, mock(HoldingChangeService.class),
+                                mock(HoldingExportService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         mockMvc.perform(get("/api/analytics/holding/series")
                         .param("portIds", "P1").param("startDate", "2026-01-01")
