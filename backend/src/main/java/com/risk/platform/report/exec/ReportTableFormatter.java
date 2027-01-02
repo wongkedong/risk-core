@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -158,6 +159,7 @@ public class ReportTableFormatter {
             String key = column.columnKey().trim().toUpperCase(Locale.ROOT);
             cells.add(ReportValueFormatter.format(row.get(key), column, dictIndex, translateDict));
         }
-        return List.copyOf(cells);
+        // 查询协议允许空单元格（前端展示为 --），因此不能使用拒绝 null 元素的 List.copyOf
+        return Collections.unmodifiableList(cells);
     }
 }

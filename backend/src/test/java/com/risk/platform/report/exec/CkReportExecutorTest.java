@@ -46,6 +46,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -113,20 +114,22 @@ class CkReportExecutorTest {
                         new MetricValueItem("SEC_TYPE", null, "债券"),
                         new MetricValueItem("CUSTOMER_NAME", null, "发行人X")))));
         when(jdbcTemplate.queryForObject(anyString(), any(SqlParameterSource.class), eq(Long.class)))
-                .thenReturn(1L);
+                .thenReturn(2L);
         stubPageQuery();
 
         TabularPageResponse response = executor.query(CODE,
                 new ReportQueryRequest(List.of("P1"), DAY, DAY, List.of(), 1, 10));
 
-        assertEquals(1L, response.total());
-        assertEquals(1, response.rows().size());
-        Map<String, String> values = rowValues(response);
+        assertEquals(2L, response.total());
+        assertEquals(2, response.rows().size());
+        Map<String, String> values = rowValues(response, 0);
         assertEquals("1234.57", values.get("FULL_MV"));
         assertEquals("稳健一号", values.get("PORT_NAME"));
         assertEquals("证券A", values.get("SEC_NAME"));
         assertEquals("债券", values.get("SEC_TYPE"));
         assertEquals("发行人X", values.get("CUSTOMER_NAME"));
+        Map<String, String> nullRow = rowValues(response, 1);
+        assertNull(nullRow.get("FULL_MV"));
         verify(accessPolicy).assertCanAccessAll(List.of("P1"));
     }
 
@@ -210,10 +213,10 @@ class CkReportExecutorTest {
         when(metaData.getColumnLabel(1)).thenReturn("PORT_ID");
         when(metaData.getColumnLabel(2)).thenReturn("SEC_ID");
         when(metaData.getColumnLabel(3)).thenReturn("FULL_MV");
-        when(resultSet.next()).thenReturn(true, false);
-        when(resultSet.getObject(1)).thenReturn("P1");
-        when(resultSet.getObject(2)).thenReturn("S1");
-        when(resultSet.getObject(3)).thenReturn(new BigDecimal("1234.565"));
+        when(resultSet.next()).thenReturn(true, true, false);
+        when(resultSet.getObject(1)).thenReturn("P1", "P1");
+        when(resultSet.getObject(2)).thenReturn("S1", "S2");
+        when(resultSet.getObject(3)).thenReturn(new BigDecimal("1234.565"), null);
         when(jdbcTemplate.query(anyString(), any(SqlParameterSource.class),
                 any(ResultSetExtractor.class)))
                 .thenAnswer(invocation -> {
@@ -222,11 +225,13 @@ class CkReportExecutorTest {
                 });
     }
 
-    private Map<String, String> rowValues(TabularPageResponse response) {
-        List<String> cells = response.rows().get(0);
-        return response.columns().stream()
-                .collect(Collectors.toMap(TabularDtos.TabularColumnMeta::columnKey,
-                        column -> cells.get(response.columns().indexOf(column))));
+    private Map<String, String> rowValues(TabularPageResponse response, int rowIndex) {
+        List<String> cells = response.rows().get(rowIndex);
+        Map<String, String> values = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < response.columns().size(); i++) {
+            values.put(response.columns().get(i).columnKey(), cells.get(i));
+        }
+        return values;
     }
 
     private PublishedReport publishedReport() {
