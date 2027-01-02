@@ -162,4 +162,4 @@ risk/
 - v1.0 部署与运维手册：[docs/v1.0/DEPLOYMENT_GUIDE.md](docs/v1.0/DEPLOYMENT_GUIDE.md)
 - 全局架构宪法与红线：`AGENTS.md`（AI 规则薄入口：`.codebuddy/rules/arch.mdc`）
 - 前端开发规范：`docs/rules/frontend-dev-guide.md`
-- 阶段规格文档：`docs/phase0/`、`docs/phase1/`、`docs/phase2/`、`docs/phase2b/`、`docs/phase2c/`、`docs/phase3a/`、`docs/phase3b/`、`docs/phase3c/`、`docs/phase3d/`、`docs/phase3e/`、`docs/phase4a/`、`docs/phase4b/`、`docs/phase4c/`、`docs/phase4d/`
+- 阶段规格文档：`docs/version1.0/phase0/`、`docs/version1.0/phase1/`、`docs/version1.0/phase2/`、`docs/version1.0/phase2b/`、`docs/version1.0/phase2c/`、`docs/version1.0/phase3a/`、`docs/version1.0/phase3b/`、`docs/version1.0/phase3c/`、`docs/version1.0/phase3d/`、`docs/version1.0/phase3e/`、`docs/version1.0/phase4a/`、`docs/version1.0/phase4b/`、`docs/version1.0/phase4c/`、`docs/version1.0/phase4d/`
