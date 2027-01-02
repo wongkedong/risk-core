@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import {
-  INVESTMENT_SECTION_LEDGER,
-  getMenuGroups,
-} from '@/core/navigation';
 import { useDictStore } from '@/stores/dict';
 import ReportColumnConfigTable from './ReportColumnConfigTable.vue';
 import ReportFilterConfigTable from './ReportFilterConfigTable.vue';
 import ReportSqlEditorSection from './ReportSqlEditorSection.vue';
 import {
+  buildMountOptions,
   buildReportPayload,
   createEmptyEditorForm,
+  previewPermissionCode,
+  previewRoutePath,
   toEditorForm,
   type ReportEditorForm,
 } from './reportEditorModel';
@@ -45,21 +44,9 @@ const syncMessage = ref('');
 
 const dictTypes = computed(() => dictStore.groups.map((group) => group.dictType));
 const isEdit = computed(() => props.report !== null || savedOnce.value);
-const mountOptions = computed(() => {
-  const invest = getMenuGroups().find((group) => group.key === 'invest');
-  const sections = invest?.sections ?? [];
-  return [...sections]
-    .sort((left, right) => {
-      if (left.key === INVESTMENT_SECTION_LEDGER) return -1;
-      if (right.key === INVESTMENT_SECTION_LEDGER) return 1;
-      return 0;
-    })
-    .map((section) => ({ label: section.label, value: section.key }));
-});
-const permissionPreview = computed(() => originalMenu.value?.permissionCode
-  || `menu:report:${form.reportCode.trim() || '<reportCode>'}`);
-const routePreview = computed(() => originalMenu.value?.routePath
-  || `/reports/${form.reportCode.trim() || '<reportCode>'}`);
+const mountOptions = computed(() => buildMountOptions());
+const permissionPreview = computed(() => previewPermissionCode(originalMenu.value, form.reportCode));
+const routePreview = computed(() => previewRoutePath(originalMenu.value, form.reportCode));
 
 watch(() => props.visible, (visible) => {
   if (!visible) return;

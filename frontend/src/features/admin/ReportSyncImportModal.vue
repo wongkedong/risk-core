@@ -4,11 +4,11 @@ import { ElMessage } from 'element-plus';
 import { applyReportSync, previewReportSync } from './reportApi';
 import ReportSyncDiffDetail from './ReportSyncDiffDetail.vue';
 import { parseReportSyncPackage } from './reportSyncFile';
+import { reportSyncStatusLabel, reportSyncStatusTagType } from './reportSyncStatus';
 import type {
   ReportSyncApplyRequest,
   ReportSyncDiffItemDto,
   ReportSyncPackageDto,
-  ReportSyncStatus,
 } from './reportTypes';
 
 const props = defineProps<{ visible: boolean }>();
@@ -16,16 +16,6 @@ const emit = defineEmits<{
   'update:visible': [value: boolean];
   imported: [];
 }>();
-
-const STATUS_LABELS: Record<ReportSyncStatus, string> = {
-  NEW: '新增 NEW',
-  CHANGED: '有变更 CHANGED',
-  UNCHANGED: '无变更 UNCHANGED',
-  INVALID: '校验失败 INVALID',
-};
-const STATUS_TAGS: Record<ReportSyncStatus, 'success' | 'warning' | 'info' | 'danger'> = {
-  NEW: 'success', CHANGED: 'warning', UNCHANGED: 'info', INVALID: 'danger',
-};
 
 const visibleProxy = computed({
   get: () => props.visible,
@@ -77,14 +67,6 @@ watch(() => props.visible, (visible) => {
     applying.value = false;
   }
 });
-
-function statusLabel(status: ReportSyncStatus): string {
-  return STATUS_LABELS[status] ?? status;
-}
-
-function statusTagType(status: ReportSyncStatus): 'success' | 'warning' | 'info' | 'danger' {
-  return STATUS_TAGS[status] ?? 'info';
-}
 
 function triggerSelect(): void {
   fileInput.value?.click();
@@ -198,8 +180,8 @@ async function handleApply(): Promise<void> {
               <div class="sync-item-main">
                 <div class="item-title">{{ item.reportName || item.reportCode }}</div>
                 <div class="item-code">{{ item.reportCode }}</div>
-                <el-tag :type="statusTagType(item.status)" size="small" effect="light">
-                  {{ statusLabel(item.status) }}
+                <el-tag :type="reportSyncStatusTagType(item.status)" size="small" effect="light">
+                  {{ reportSyncStatusLabel(item.status) }}
                 </el-tag>
                 <div
                   v-if="item.status === 'INVALID' && item.validationErrors.length > 0"
@@ -243,7 +225,7 @@ async function handleApply(): Promise<void> {
 .hidden-input { display: none; }
 .file-name { font-size: 12px; color: var(--color-ink); word-break: break-all; }
 .step-hint { font-size: 12px; color: var(--color-muted); }
-.parse-error { margin-top: 8px; padding: 6px 8px; border: 1px solid #f5c2c7; border-radius: 4px; background: #fff5f5; font-size: 12px; color: #b42318; }
+.parse-error { margin-top: 8px; padding: 6px 8px; border: 1px solid var(--color-danger-border); border-radius: 4px; background: var(--color-danger-soft); font-size: 12px; color: var(--color-danger); }
 .sync-body { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 12px; min-height: 420px; }
 .sync-list { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-surface); max-height: 520px; overflow: auto; }
 .list-summary { font-size: 12px; font-weight: 600; color: var(--color-ink); }
@@ -251,11 +233,11 @@ async function handleApply(): Promise<void> {
 .sync-item { display: flex; align-items: flex-start; gap: 6px; padding: 8px; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
 .sync-item:hover { background: var(--color-canvas); }
 .sync-item.is-active { border-color: var(--color-primary); background: var(--color-primary-soft); }
-.sync-item.is-invalid { background: #fff8f8; }
+.sync-item.is-invalid { background: var(--diff-del-bg); }
 .sync-item-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .item-title { font-size: 13px; font-weight: 600; color: var(--color-ink); }
 .item-code { font-size: 12px; color: var(--color-muted); word-break: break-all; }
-.item-error { font-size: 12px; color: #b42318; }
+.item-error { font-size: 12px; color: var(--diff-del-text); }
 .empty-text { padding: 20px; text-align: center; font-size: 12px; color: var(--color-muted); }
 .footer-summary { margin-right: auto; font-size: 12px; color: var(--color-muted); }
 </style>

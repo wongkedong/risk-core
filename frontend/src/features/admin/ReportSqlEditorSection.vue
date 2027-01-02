@@ -132,7 +132,7 @@ function handleTableChange(value: unknown): void {
 .ref-comment { font-size: 12px; color: var(--color-muted); }
 .sql-input :deep(textarea) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .dry-run-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.dry-errors { margin-top: 8px; padding: 8px 10px; border: 1px solid #f5c2c7; border-radius: 4px; background: #fff5f5; }
-.dry-error { font-size: 12px; color: #b42318; }
+.dry-errors { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--color-danger-border); border-radius: 4px; background: var(--color-danger-soft); }
+.dry-error { font-size: 12px; color: var(--color-danger); }
 .preview-title { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--color-ink); }
 </style>

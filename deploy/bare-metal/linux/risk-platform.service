@@ -1,0 +1,22 @@
+[Unit]
+Description=Risk Analytics Platform Backend (v1.0)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=risk
+Group=risk
+WorkingDirectory=/opt/risk-platform/current
+EnvironmentFile=/opt/risk-platform/shared/env.conf
+ExecStart=/usr/bin/java -Xms512m -Xmx2g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/opt/risk-platform/shared/logs -Dlogging.file.path=/opt/risk-platform/shared/logs -jar /opt/risk-platform/current/backend/risk-core.jar
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

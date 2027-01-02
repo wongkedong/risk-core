@@ -81,11 +81,11 @@ class RiskCoreApplicationTests {
     @Test
     void healthEndpointReportsMysqlUpAndClickHouseDownWhenCkUnavailable() throws Exception {
         mockMvc.perform(get("/api/health"))
-                .andExpect(status().isOk())
+                .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.status").value("DOWN"))
-                .andExpect(jsonPath("$.mysql.status").value("UP"))
-                .andExpect(jsonPath("$.mysql.error").doesNotExist())
-                .andExpect(jsonPath("$.clickhouse.status").value("DOWN"))
-                .andExpect(jsonPath("$.clickhouse.error").isNotEmpty());
+                .andExpect(jsonPath("$.mysql").value("UP"))
+                .andExpect(jsonPath("$.clickhouse").value("DOWN"))
+                .andExpect(jsonPath("$.timestamp").isNotEmpty())
+                .andExpect(jsonPath("$.error").doesNotExist());
     }
 }

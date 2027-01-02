@@ -229,7 +229,7 @@ onMounted(() => {
 .switch-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-ink); }
 .admin-table-panel { padding: 12px; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 6px; }
 .cell-ellipsis { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-.error-text { color: #B91C1C; }
+.error-text { color: var(--color-danger); }
 .pagination-wrap { display: flex; justify-content: flex-end; margin-top: 10px; }
-:deep(.audit-row-slow) { background-color: #FEF2F2; }
+:deep(.audit-row-slow) { background-color: var(--color-danger-row); }
 </style>

@@ -11,27 +11,15 @@ import {
   fetchAdminReports,
   publishAdminReport,
 } from './reportApi';
+import {
+  formatReportTime as formatTime,
+  reportDateModeLabel as dateModeLabel,
+  reportMountLabel as mountLabel,
+  reportStatusLabel as statusLabel,
+  reportStatusTag as statusTag,
+} from './reportAdminDisplay';
 import { buildConfigExportFileName, downloadJsonFile } from './reportSyncFile';
 import type { AdminReportDto } from './reportTypes';
-
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT: '草稿',
-  PUBLISHED: '已发布',
-  DISABLED: '已下线',
-};
-const STATUS_TAGS: Record<string, 'info' | 'success' | 'warning'> = {
-  DRAFT: 'info',
-  PUBLISHED: 'success',
-  DISABLED: 'warning',
-};
-const DATE_MODE_LABELS: Record<string, string> = {
-  AS_OF_DATE: '截面日',
-  DATE_RANGE: '日期区间',
-};
-const PARENT_LABELS: Record<string, string> = {
-  'ledger-reports': '台账报表',
-  'portfolio-analysis': '组合分析',
-};
 
 const navigationStore = useNavigationStore();
 const reports = ref<AdminReportDto[]>([]);
@@ -75,29 +63,6 @@ function openVersions(report: AdminReportDto): void {
 
 function handleSelectionChange(rows: AdminReportDto[]): void {
   selectedCodes.value = rows.map((row) => row.reportCode);
-}
-
-function statusLabel(status: string): string {
-  return STATUS_LABELS[status] ?? status;
-}
-
-function statusTag(status: string): 'info' | 'success' | 'warning' {
-  return STATUS_TAGS[status] ?? 'info';
-}
-
-function dateModeLabel(mode: string): string {
-  return DATE_MODE_LABELS[mode] ?? mode;
-}
-
-function mountLabel(report: AdminReportDto): string {
-  const parent = report.menuConfig?.parentMenuKey ?? '';
-  const parentLabel = PARENT_LABELS[parent] ?? (parent || '--');
-  const menuName = report.menuConfig?.menuName || report.reportName;
-  return `${parentLabel} / ${menuName}`;
-}
-
-function formatTime(value: string | null): string {
-  return value ? value.replace('T', ' ').slice(0, 19) : '--';
 }
 
 async function refreshAfterWrite(): Promise<void> {

@@ -1,20 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { diffSqlLines, summarizeSqlDiff, type SqlDiffMarker } from './reportDiffHelper';
-import type { ReportSyncDiffItemDto, ReportSyncStatus } from './reportTypes';
+import { reportSyncStatusLabel, reportSyncStatusTagType } from './reportSyncStatus';
+import type { ReportSyncDiffItemDto } from './reportTypes';
 
 const props = defineProps<{ item: ReportSyncDiffItemDto | null }>();
 const activeTab = ref<'sql' | 'config'>('sql');
-
-const STATUS_LABELS: Record<ReportSyncStatus, string> = {
-  NEW: '新增 NEW',
-  CHANGED: '有变更 CHANGED',
-  UNCHANGED: '无变更 UNCHANGED',
-  INVALID: '校验失败 INVALID',
-};
-const STATUS_TAGS: Record<ReportSyncStatus, 'success' | 'warning' | 'info' | 'danger'> = {
-  NEW: 'success', CHANGED: 'warning', UNCHANGED: 'info', INVALID: 'danger',
-};
 
 watch(() => props.item?.reportCode, () => {
   activeTab.value = 'sql';
@@ -23,14 +14,6 @@ watch(() => props.item?.reportCode, () => {
 const sqlDiff = computed(() => props.item
   ? diffSqlLines(props.item.oldSql, props.item.newSql) : []);
 const sqlSummary = computed(() => summarizeSqlDiff(sqlDiff.value));
-
-function statusLabel(status: ReportSyncStatus): string {
-  return STATUS_LABELS[status] ?? status;
-}
-
-function statusTagType(status: ReportSyncStatus): 'success' | 'warning' | 'info' | 'danger' {
-  return STATUS_TAGS[status] ?? 'info';
-}
 
 function markerSymbol(marker: SqlDiffMarker): string {
   if (marker === 'ADDED') return '+';
@@ -48,8 +31,8 @@ function formatDiffValue(value: string | null): string {
     <template v-if="item">
       <div class="detail-head">
         <span class="detail-title">{{ item.reportName || item.reportCode }}</span>
-        <el-tag :type="statusTagType(item.status)" size="small">
-          {{ statusLabel(item.status) }}
+        <el-tag :type="reportSyncStatusTagType(item.status)" size="small">
+          {{ reportSyncStatusLabel(item.status) }}
         </el-tag>
       </div>
       <div v-if="item.validationErrors.length > 0" class="invalid-panel">
@@ -111,20 +94,20 @@ function formatDiffValue(value: string | null): string {
 .sync-detail { min-width: 0; padding: 10px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-surface); }
 .detail-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .detail-title { font-size: 14px; font-weight: 600; color: var(--color-ink); }
-.invalid-panel { margin-bottom: 8px; padding: 8px 10px; border: 1px solid #f5c2c7; border-radius: 4px; background: #fff5f5; }
-.invalid-title { font-size: 12px; font-weight: 600; color: #b42318; }
-.invalid-line { margin-top: 4px; font-size: 12px; color: #b42318; }
+.invalid-panel { margin-bottom: 8px; padding: 8px 10px; border: 1px solid var(--color-danger-border); border-radius: 4px; background: var(--color-danger-soft); }
+.invalid-title { font-size: 12px; font-weight: 600; color: var(--color-danger); }
+.invalid-line { margin-top: 4px; font-size: 12px; color: var(--color-danger); }
 .sql-summary { margin-bottom: 6px; font-size: 12px; color: var(--color-muted); }
 .sql-diff { max-height: 340px; overflow: auto; border: 1px solid var(--color-line); border-radius: 4px; background: var(--color-canvas); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .diff-line { display: flex; align-items: flex-start; gap: 6px; padding: 2px 6px; white-space: pre-wrap; word-break: break-all; }
 .diff-marker { width: 12px; flex-shrink: 0; font-weight: 600; }
 .diff-no { width: 26px; flex-shrink: 0; color: var(--color-muted); text-align: right; }
 .diff-text { flex: 1; min-width: 0; }
-.diff-added { background: #e8f7ee; color: #17663a; }
-.diff-removed { background: #fdecec; color: #b42318; }
+.diff-added { background: var(--diff-add-bg); color: var(--diff-add-text); }
+.diff-removed { background: var(--diff-del-bg); color: var(--diff-del-text); }
 .diff-same { color: var(--color-ink); }
 .empty-text { padding: 20px; text-align: center; font-size: 12px; color: var(--color-muted); }
 .value-old, .value-new { font-size: 12px; word-break: break-all; }
-.value-old { color: #b42318; }
-.value-new { color: #17663a; }
+.value-old { color: var(--diff-del-text); }
+.value-new { color: var(--diff-add-text); }
 </style>

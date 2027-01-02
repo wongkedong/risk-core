@@ -1,4 +1,4 @@
-import { INVESTMENT_SECTION_LEDGER } from '@/core/navigation';
+import { INVESTMENT_SECTION_LEDGER, getMenuGroups } from '@/core/navigation';
 import type {
   AdminReportDto,
   ReportColumnDef,
@@ -74,6 +74,38 @@ export function buildMenuConfig(
     permissionCode: originalMenu?.permissionCode || `menu:report:${code}`,
     sortOrder: Number.isFinite(form.sortOrder) ? form.sortOrder : 10,
   };
+}
+
+export interface ReportMountOption {
+  label: string;
+  value: string;
+}
+
+export function buildMountOptions(): ReportMountOption[] {
+  const invest = getMenuGroups().find((group) => group.key === 'invest');
+  const sections = invest?.sections ?? [];
+  return [...sections]
+    .sort((left, right) => {
+      if (left.key === INVESTMENT_SECTION_LEDGER) return -1;
+      if (right.key === INVESTMENT_SECTION_LEDGER) return 1;
+      return 0;
+    })
+    .map((section) => ({ label: section.label, value: section.key }));
+}
+
+export function previewPermissionCode(
+  originalMenu: ReportMenuConfig | null,
+  reportCode: string,
+): string {
+  return originalMenu?.permissionCode
+    || `menu:report:${reportCode.trim() || '<reportCode>'}`;
+}
+
+export function previewRoutePath(
+  originalMenu: ReportMenuConfig | null,
+  reportCode: string,
+): string {
+  return originalMenu?.routePath || `/reports/${reportCode.trim() || '<reportCode>'}`;
 }
 
 export function buildReportPayload(
